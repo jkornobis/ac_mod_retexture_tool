@@ -32,9 +32,9 @@ fn image_to_data_url(img: DynamicImage) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{b64}"))
 }
 
-#[tauri::command]
-pub fn get_skin_texture(mod_path: String, file_path: String) -> Result<String, String> {
-    let path = Path::new(&file_path);
+/// Reads a skin `.dds` that must live inside the mod folder.
+pub fn read_skin_dds(mod_path: &str, file_path: &str) -> Result<Vec<u8>, String> {
+    let path = Path::new(file_path);
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -46,13 +46,18 @@ pub fn get_skin_texture(mod_path: String, file_path: String) -> Result<String, S
         ));
     }
     let canonical_mod =
-        std::fs::canonicalize(&mod_path).map_err(|e| format!("invalid mod path: {e}"))?;
+        std::fs::canonicalize(mod_path).map_err(|e| format!("invalid mod path: {e}"))?;
     let canonical_file =
         std::fs::canonicalize(path).map_err(|e| format!("invalid file path: {e}"))?;
     if !canonical_file.starts_with(&canonical_mod) {
         return Err("path escapes mod directory".to_string());
     }
-    let data = std::fs::read(&canonical_file).map_err(|e| e.to_string())?;
+    std::fs::read(&canonical_file).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_skin_texture(mod_path: String, file_path: String) -> Result<String, String> {
+    let data = read_skin_dds(&mod_path, &file_path)?;
     let img = dds::decode_to_image(&data).map_err(|e| e.to_string())?;
     image_to_data_url(img)
 }
@@ -75,18 +80,14 @@ pub fn decode_texture(texture_map: &TextureMap, texture_name: &str) -> Result<St
     image_to_data_url(img)
 }
 
-#[tauri::command]
-pub fn get_kn5_texture(
-    kn5_path: String,
-    texture_name: String,
-    cache: State<'_, Kn5Cache>,
-) -> Result<String, String> {
+/// Returns the parsed textures of a KN5, loading each file at most once.
+pub fn cached_texture_map(cache: &Kn5Cache, kn5_path: &str) -> Result<Arc<TextureMap>, String> {
     // Step 1: acquire (or insert) the per-path slot under a brief main-cache lock.
     let slot: Arc<CacheSlot> = {
         let mut guard = cache.0.lock().map_err(|e| e.to_string())?;
         Arc::clone(
             guard
-                .entry(kn5_path.clone())
+                .entry(kn5_path.to_string())
                 .or_insert_with(|| Arc::new(Mutex::new(None))),
         )
     };
@@ -97,13 +98,23 @@ pub fn get_kn5_texture(
         if let Some(ref arc) = *slot_guard {
             Arc::clone(arc)
         } else {
-            let arc = Arc::new(build_texture_map(&kn5_path)?);
+            let arc = Arc::new(build_texture_map(kn5_path)?);
             *slot_guard = Some(Arc::clone(&arc));
             arc
         }
     };
 
-    // Step 3: decode outside any lock.
+    Ok(texture_arc)
+}
+
+#[tauri::command]
+pub fn get_kn5_texture(
+    kn5_path: String,
+    texture_name: String,
+    cache: State<'_, Kn5Cache>,
+) -> Result<String, String> {
+    let texture_arc = cached_texture_map(&cache, &kn5_path)?;
+    // Decode outside any lock.
     decode_texture(&texture_arc, &texture_name)
 }
 

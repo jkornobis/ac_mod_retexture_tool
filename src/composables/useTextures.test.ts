@@ -3,8 +3,13 @@ import { listen } from '@tauri-apps/api/event'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick } from 'vue'
+import { toast } from 'vue-sonner'
+import { clearMockStore } from '@/__mocks__/tauri-store'
+import { saveModState, textureStableKey } from '@/lib/replacementStore'
 import type { Mod, Texture } from '@/types/index'
 import { useTextures } from './useTextures'
+
+vi.mock('vue-sonner', () => ({ toast: { warning: vi.fn() } }))
 
 async function withSetup<T>(composable: () => T): Promise<{ result: T; unmount: () => void }> {
   let result!: T
@@ -408,5 +413,61 @@ describe('useTextures', () => {
 
     resolveFirst()
     unmount()
+  })
+
+  describe('restoreReplacements with files that went missing', () => {
+    async function restoreWith(previewFails: boolean, count: number) {
+      clearMockStore()
+      vi.mocked(toast.warning).mockClear()
+      mockInvokeHandler('decode_mod_textures', () => {
+        for (let i = 0; i < count; i++)
+          emitDecodeTexture(makeTexture({ id: `tex${i}`, name: `t${i}.dds` }))
+        return undefined
+      })
+      mockInvokeHandler('preview_replacement_image', () => {
+        if (previewFails) throw new Error('file not found')
+        return 'data:image/png;base64,abc'
+      })
+      const { result, unmount } = await withSetup(() => useTextures())
+      await result.init(baseMod)
+      await saveModState(baseMod.path, {
+        replacements: Array.from({ length: count }, (_, i) => ({
+          textureKey: textureStableKey(`t${i}.dds`, '/mods/ferrari/car.kn5'),
+          sourcePath: `/gone/t${i}.png`,
+          sourceWidth: 1024,
+          sourceHeight: 1024,
+        })),
+      })
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await result.restoreReplacements(baseMod.path)
+      return { result, unmount }
+    }
+
+    it('tells the user when a saved replacement file is gone', async () => {
+      const { result, unmount } = await restoreWith(true, 1)
+
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('1 saved replacement was dropped'),
+      )
+      expect(result.textures.value[0].replacement).toBeUndefined()
+      unmount()
+    })
+
+    it('counts every dropped replacement', async () => {
+      const { unmount } = await restoreWith(true, 2)
+
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('2 saved replacements were dropped'),
+      )
+      unmount()
+    })
+
+    it('stays quiet when every saved file is still there', async () => {
+      const { result, unmount } = await restoreWith(false, 1)
+
+      expect(toast.warning).not.toHaveBeenCalled()
+      expect(result.textures.value[0].replacement).toBeDefined()
+      unmount()
+    })
   })
 })

@@ -83,6 +83,42 @@ export interface TextureReplacement {
   height: number
 }
 
+export interface BannerEntry {
+  id: string
+  name: string
+  path: string
+  width: number
+  height: number
+}
+
+export type FitMode = 'stretch' | 'contain' | 'cover'
+
+export type StockSource =
+  | { source: 'kn5'; kn5Path: string; textureName: string }
+  | { source: 'skin'; modPath: string; filePath: string }
+
+export interface BannerSettings {
+  backdrop: string
+  fit: FitMode
+  keepStockTransparency: boolean
+}
+
+export interface RenderBannerRequest {
+  bannerPath: string
+  width: number
+  height: number
+  backdrop: string
+  fit: FitMode
+  textureName: string
+  stock?: StockSource
+}
+
+export interface RenderedBanner {
+  path: string
+  width: number
+  height: number
+}
+
 export interface ProgressInfo {
   current: number
   total: number

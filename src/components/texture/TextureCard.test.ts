@@ -113,6 +113,15 @@ describe('TextureCard', () => {
     expect(wrapper.emitted('open-detail')).toHaveLength(1)
   })
 
+  it('emits pick-banner without selecting when the banner button is clicked', async () => {
+    const wrapper = mount(TextureCard, {
+      props: { texture: makeTexture(), isSelected: false },
+    })
+    await wrapper.find('button[title="Pick a banner"]').trigger('click')
+    expect(wrapper.emitted('pick-banner')).toHaveLength(1)
+    expect(wrapper.emitted('toggle-select')).toBeFalsy()
+  })
+
   it('magnifier click does not emit toggle-select', async () => {
     const wrapper = mount(TextureCard, {
       props: { texture: makeTexture(), isSelected: false },

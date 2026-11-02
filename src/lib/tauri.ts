@@ -7,12 +7,15 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import type {
   AcInstallInfo,
+  BannerEntry,
   EnhanceOptions,
   EnhanceResult,
   ImportScanResult,
   LibraryEntry,
   Mod,
   ProgressInfo,
+  RenderBannerRequest,
+  RenderedBanner,
   RepackOptions,
   Texture,
   TextureReplacementOpt,
@@ -136,6 +139,22 @@ export async function onRepackProgress(cb: (info: ProgressInfo) => void): Promis
 
 export async function clearKn5Cache(): Promise<void> {
   return invoke('clear_kn5_cache')
+}
+
+export async function scanBannerLibrary(folder: string): Promise<BannerEntry[]> {
+  return invoke('scan_banner_library', { folder })
+}
+
+export async function renderBanner(request: RenderBannerRequest): Promise<RenderedBanner> {
+  return invoke('render_banner', { ...request })
+}
+
+export async function keepBannerRender(path: string): Promise<string> {
+  return invoke('keep_banner_render', { path })
+}
+
+export async function clearBannerPreviews(): Promise<void> {
+  return invoke('clear_banner_previews')
 }
 
 export async function previewReplacementImage(imagePath: string): Promise<string> {

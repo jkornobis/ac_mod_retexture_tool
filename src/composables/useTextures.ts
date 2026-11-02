@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { toast } from 'vue-sonner'
 import { loadModState, saveModState, textureStableKey } from '@/lib/replacementStore'
 import {
   cancelDecode,
@@ -83,6 +84,7 @@ export function useTextures() {
     if (state.importFolder) lastImportFolder.value = state.importFolder
 
     const byKey = new Map(textures.value.map((t) => [textureStableKey(t.name, t.path), t]))
+    let unreadable = 0
     const matched: MatchedTexture[] = (
       await Promise.all(
         state.replacements.map(async ({ textureKey, sourcePath, sourceWidth, sourceHeight }) => {
@@ -101,6 +103,7 @@ export function useTextures() {
             } satisfies MatchedTexture
           } catch (err) {
             console.warn(`Failed to restore replacement for ${textureKey}:`, sourcePath, err)
+            unreadable += 1
             return null
           }
         }),
@@ -108,6 +111,11 @@ export function useTextures() {
     ).filter((m): m is MatchedTexture => m !== null)
 
     if (matched.length > 0 && modPath === currentModPath.value) applyReplacements(matched)
+    if (unreadable > 0 && modPath === currentModPath.value) {
+      toast.warning(
+        `${unreadable} saved replacement${unreadable === 1 ? ' was' : 's were'} dropped: the image file is missing or unreadable.`,
+      )
+    }
   }
 
   function setImportFolder(folder: string) {

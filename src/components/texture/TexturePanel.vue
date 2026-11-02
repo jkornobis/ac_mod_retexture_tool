@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import BannerPickerDialog from '@/components/texture/BannerPickerDialog.vue'
 import CategoryBar from '@/components/texture/CategoryBar.vue'
 import ExtractDialog from '@/components/texture/ExtractDialog.vue'
 import ImportConfirmDialog from '@/components/texture/ImportConfirmDialog.vue'
@@ -72,6 +73,8 @@ const importMatched = ref<MatchedTexture[]>([])
 const importUnmatched = ref<UnmatchedFile[]>([])
 const isScanning = ref(false)
 const collapsedGroups = ref<Set<string>>(new Set())
+const bannerPickerOpen = ref(false)
+const bannerPickerTextures = ref<Texture[]>([])
 
 const categories = computed<TextureCategory[]>(() =>
   props.mod.modType === 'car' ? CAR_CATEGORIES : TRACK_CATEGORIES,
@@ -193,6 +196,18 @@ function handleApplyImport(matched: MatchedTexture[]) {
   applyReplacements(matched)
 }
 
+// Picking on a texture that is part of a multi-selection applies the banner to the whole selection.
+function handlePickBanner(id: string) {
+  const picked = textures.value.find((t) => t.id === id)
+  if (!picked) return
+  const inSelection = selected.value.has(id) && selected.value.size > 1
+  const rest = inSelection
+    ? textures.value.filter((t) => selected.value.has(t.id) && t.id !== id)
+    : []
+  bannerPickerTextures.value = [picked, ...rest]
+  bannerPickerOpen.value = true
+}
+
 async function handleOpenDetail(id: string) {
   const texture = textures.value.find((t) => t.id === id)
   if (texture) await openTexturePreviewWindow(texture, props.mod.path)
@@ -228,6 +243,10 @@ defineExpose({
   ImportDropZone,
   TextureCard,
   Progress,
+  BannerPickerDialog,
+  bannerPickerOpen,
+  bannerPickerTextures,
+  handlePickBanner,
   handleOpenDetail,
   extractDialogOpen,
   importDialogOpen,
@@ -314,6 +333,7 @@ defineExpose({
             :density="density"
             @toggle-select="handleToggleSelect(texture.id)"
             @open-detail="handleOpenDetail(texture.id)"
+            @pick-banner="handlePickBanner(texture.id)"
           />
         </div>
       </template>
@@ -339,6 +359,13 @@ defineExpose({
     v-model:is-open="importDialogOpen"
     :matched="importMatched"
     :unmatched="importUnmatched"
+    @apply="handleApplyImport"
+  />
+
+  <BannerPickerDialog
+    v-model:is-open="bannerPickerOpen"
+    :textures="bannerPickerTextures"
+    :mod-path="mod.path"
     @apply="handleApplyImport"
   />
 

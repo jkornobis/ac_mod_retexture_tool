@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckIcon, Loader2Icon, ZoomInIcon } from 'lucide-vue-next'
+import { CheckIcon, ImagePlusIcon, Loader2Icon, ZoomInIcon } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { previewLabel } from '@/lib/utils'
 import type { Texture, TextureDensity } from '@/types/index'
@@ -13,6 +13,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'toggle-select': []
   'open-detail': []
+  'pick-banner': []
 }>()
 
 const hasMismatch = computed(
@@ -53,11 +54,18 @@ function handleOpenDetail(e: MouseEvent) {
   emit('open-detail')
 }
 
+function handlePickBanner(e: MouseEvent) {
+  e.stopPropagation()
+  emit('pick-banner')
+}
+
 defineExpose({
   CheckIcon,
+  ImagePlusIcon,
   Loader2Icon,
   ZoomInIcon,
   props,
+  handlePickBanner,
   hasMismatch,
   imgHeight,
   nameSize,
@@ -127,6 +135,15 @@ defineExpose({
       >
         <Loader2Icon class="animate-spin text-white" :size="24" />
       </div>
+      <button
+        type="button"
+        class="absolute bottom-1 left-1 bg-black/40 hover:bg-black/70 rounded p-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+        title="Pick a banner"
+        aria-label="Pick a banner"
+        @click="handlePickBanner"
+      >
+        <ImagePlusIcon :size="14" class="text-white" />
+      </button>
       <button
         type="button"
         class="absolute bottom-1 right-1 bg-black/40 hover:bg-black/70 rounded p-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
