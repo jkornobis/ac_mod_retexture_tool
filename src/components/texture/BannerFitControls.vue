@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useBannerLibrary } from '@/composables/useBannerLibrary'
 import type { FitMode } from '@/types/index'
+import BannerBlendControls from './BannerBlendControls.vue'
 import BannerBackgroundControls from './BannerBackgroundControls.vue'
 import BannerPlacementControls from './BannerPlacementControls.vue'
 
@@ -35,6 +36,7 @@ function handleTransparencyChange(e: Event) {
 
 defineExpose({
   BannerBackgroundControls,
+  BannerBlendControls,
   BannerPlacementControls,
   FIT_OPTIONS,
   BACKDROP_PRESETS,
@@ -65,6 +67,7 @@ defineExpose({
 
     <BannerPlacementControls />
     <BannerBackgroundControls />
+    <BannerBlendControls />
 
     <div class="flex items-center gap-2">
       <span>Background</span>

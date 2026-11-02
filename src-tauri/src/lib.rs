@@ -23,6 +23,7 @@ pub fn run() {
             commands::scan::scan_mod_folder,
             commands::banner_library::scan_banner_library,
             commands::banner_render::render_banner,
+            commands::banner_flags::list_flag_presets,
             commands::banner_cache::keep_banner_render,
             commands::banner_cache::clear_banner_previews,
             commands::decode::decode_mod_textures,

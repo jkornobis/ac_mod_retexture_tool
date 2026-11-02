@@ -1,5 +1,7 @@
 pub mod ac_detect;
+pub mod banner_blend;
 pub mod banner_cache;
+pub mod banner_flags;
 pub mod banner_library;
 pub mod banner_render;
 pub mod decode;
@@ -13,6 +15,7 @@ pub mod texture;
 pub mod track_hero;
 pub use ac_detect::{detect_ac_install, list_ac_cars, list_ac_content, validate_ac_folder};
 pub use banner_cache::{clear_banner_previews, keep_banner_render};
+pub use banner_flags::list_flag_presets;
 pub use banner_library::scan_banner_library;
 pub use banner_render::render_banner;
 pub use decode::{cancel_decode, decode_mod_textures};

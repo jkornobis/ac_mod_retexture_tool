@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
+use crate::commands::banner_blend::{composite, BlendMode};
 use crate::commands::banner_cache::previews_dir;
 use crate::commands::banner_library::BannerError;
 use crate::commands::texture::{cached_texture_map, read_skin_dds, Kn5Cache};
@@ -101,6 +102,7 @@ pub struct RenderSpec<'a> {
     pub backdrop: &'a str,
     pub fit: FitMode,
     pub placement: Placement,
+    pub blend: BlendMode,
     /// An image that fills the texture in place of the plain `backdrop`, e.g. a flag.
     pub background: Option<&'a Path>,
     pub texture_name: &'a str,
@@ -123,6 +125,13 @@ impl RenderSpec<'_> {
         match self.fit {
             FitMode::Stretch => String::new(),
             _ => format!("_{}", self.placement.tag()),
+        }
+    }
+
+    fn blend_suffix(&self) -> String {
+        match self.blend {
+            BlendMode::Normal => String::new(),
+            mode => format!("_{}", mode.label()),
         }
     }
 
@@ -215,7 +224,7 @@ pub fn render_banner_into(
         Some(path) => fill_canvas(&image::open(path)?.to_rgba8(), spec.width, spec.height),
         None => RgbaImage::from_pixel(spec.width, spec.height, backdrop),
     };
-    imageops::overlay(&mut canvas, &placed, dx, dy);
+    composite(&mut canvas, &placed, dx, dy, spec.blend);
     if let Some(stock) = stock {
         let alpha = imageops::resize(stock, spec.width, spec.height, FilterType::Triangle);
         for (pixel, original) in canvas.pixels_mut().zip(alpha.pixels()) {
@@ -227,13 +236,14 @@ pub fn render_banner_into(
         .file_stem()
         .map_or_else(|| "banner".into(), |s| s.to_string_lossy());
     let name = format!(
-        "{stem}__{}_{}x{}_{}_{}{}{}.png",
+        "{stem}__{}_{}x{}_{}_{}{}{}{}.png",
         safe_name(spec.texture_name),
         spec.width,
         spec.height,
         &spec.backdrop[1..],
         spec.fit.label(),
         spec.placement_suffix(),
+        spec.blend_suffix(),
         spec.background_suffix()
     );
     let out_path: PathBuf = out_dir.join(name);
@@ -273,6 +283,7 @@ pub fn render_banner(
     backdrop: String,
     fit: FitMode,
     placement: Placement,
+    blend: BlendMode,
     background_path: Option<String>,
     texture_name: String,
     stock: Option<StockSource>,
@@ -286,6 +297,7 @@ pub fn render_banner(
         backdrop: &backdrop,
         fit,
         placement,
+        blend,
         background: background_path.as_deref().map(Path::new),
         texture_name: &texture_name,
     };
@@ -314,6 +326,7 @@ mod tests {
             backdrop,
             fit,
             placement: Placement::default(),
+            blend: BlendMode::Normal,
             background: None,
             texture_name: "board.dds",
         }
@@ -409,6 +422,24 @@ mod tests {
         spec.background = Some(junk.as_path());
 
         assert!(render_banner_into(&logo, &spec, None, &dir.path().join("out")).is_err());
+    }
+
+    #[test]
+    fn multiply_drops_the_white_box_around_a_logo_onto_the_background() {
+        let dir = tempdir().expect("dir");
+        let white_box = dir.path().join("box.png");
+        RgbaImage::from_pixel(10, 10, Rgba([255, 255, 255, OPAQUE]))
+            .save(&white_box)
+            .expect("box");
+        let (_bg_dir, flag) = fixture("flag.png", 40, 20, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Stretch);
+        spec.background = Some(flag.as_path());
+        spec.blend = BlendMode::Multiply;
+
+        let out = render(&white_box, &spec, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 20, 10), RED);
+        assert!(out.path.ends_with("_multiply_bg-flag.png"));
     }
 
     #[test]

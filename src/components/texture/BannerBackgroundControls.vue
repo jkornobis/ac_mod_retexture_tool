@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { computed } from 'vue'
+import BannerFlagPresets from './BannerFlagPresets.vue'
 import { useBannerLibrary } from '@/composables/useBannerLibrary'
 
 const IMAGE_FILTER = [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
@@ -18,10 +19,12 @@ async function handleChoose() {
   if (path && !Array.isArray(path)) save({ backgroundPath: path })
 }
 
-defineExpose({ settings, fileName, save, handleChoose })
+defineExpose({ BannerFlagPresets, settings, fileName, save, handleChoose })
 </script>
 
 <template>
+  <div class="space-y-1">
+  <BannerFlagPresets />
   <div class="flex items-center gap-2">
     <span>Background image</span>
     <button type="button" class="px-2 py-0.5 rounded border hover:border-primary" @click="handleChoose">
@@ -37,5 +40,6 @@ defineExpose({ settings, fileName, save, handleChoose })
         Remove
       </button>
     </template>
+  </div>
   </div>
 </template>

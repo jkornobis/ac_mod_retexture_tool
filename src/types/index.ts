@@ -98,6 +98,9 @@ export type StockSource =
   | { source: 'skin'; modPath: string; filePath: string }
 
 /** 0 is left or top, 0.5 the middle, 1 right or bottom. */
+/** How the banner mixes with the background: multiply drops its white, screen drops its black. */
+export type BlendMode = 'normal' | 'multiply' | 'screen'
+
 export type Anchor = 0 | 0.5 | 1
 
 export interface BannerPlacement {
@@ -112,11 +115,17 @@ export interface BannerSettings {
   fit: FitMode
   /** An image that fills the texture in place of the plain background colour. */
   backgroundPath: string | null
+  blend: BlendMode
   alignX: Anchor
   alignY: Anchor
   /** Percent of the fitted size. */
   scalePercent: number
   keepStockTransparency: boolean
+}
+
+export interface FlagPreset {
+  name: string
+  path: string
 }
 
 export interface RenderBannerRequest {
@@ -126,6 +135,7 @@ export interface RenderBannerRequest {
   backdrop: string
   fit: FitMode
   placement: BannerPlacement
+  blend: BlendMode
   backgroundPath?: string
   textureName: string
   stock?: StockSource

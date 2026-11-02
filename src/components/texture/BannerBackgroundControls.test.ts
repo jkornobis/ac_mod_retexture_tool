@@ -4,7 +4,10 @@ import { resetBannerLibrary, useBannerLibrary } from '@/composables/useBannerLib
 import BannerBackgroundControls from './BannerBackgroundControls.vue'
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
-vi.mock('@/lib/tauri', () => ({}))
+vi.mock('@/lib/tauri', () => ({
+  listFlagPresets: vi.fn().mockResolvedValue([]),
+  previewReplacementImage: vi.fn(),
+}))
 vi.mock('@/lib/bannerLibraryStore', () => ({
   DEFAULT_BANNER_SETTINGS: { backdrop: '#ffffff', fit: 'contain', backgroundPath: null },
   saveBannerSettings: vi.fn(),

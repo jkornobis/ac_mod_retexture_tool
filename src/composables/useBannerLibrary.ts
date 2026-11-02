@@ -108,6 +108,7 @@ export function useBannerLibrary() {
       height: texture.height,
       backdrop: settings.value.backdrop,
       fit: settings.value.fit,
+      blend: settings.value.blend,
       backgroundPath: settings.value.backgroundPath ?? undefined,
       placement: {
         alignX: settings.value.alignX,

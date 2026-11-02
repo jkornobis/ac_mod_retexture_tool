@@ -6,6 +6,7 @@ const OUTPUT_DIR_NAME: &str = "ac-mod-toolkit";
 const OUTPUT_SUBDIR: &str = "banners";
 const PREVIEW_DIR: &str = "previews";
 const APPLIED_DIR: &str = "applied";
+const FLAGS_DIR: &str = "flags";
 
 fn root() -> Result<PathBuf, BannerError> {
     dirs::data_local_dir()
@@ -16,6 +17,11 @@ fn root() -> Result<PathBuf, BannerError> {
 /// Scratch renders made while the picker is open; emptied when it closes.
 pub fn previews_dir() -> Result<PathBuf, BannerError> {
     Ok(root()?.join(PREVIEW_DIR))
+}
+
+/// Built-in flag backgrounds, written once and kept.
+pub fn flags_dir() -> Result<PathBuf, BannerError> {
+    Ok(root()?.join(FLAGS_DIR))
 }
 
 /// Renders a user has applied. Queued replacements point here, so these must outlive previews.

@@ -14,6 +14,7 @@ import type {
   LibraryEntry,
   Mod,
   ProgressInfo,
+  FlagPreset,
   RenderBannerRequest,
   RenderedBanner,
   RepackOptions,
@@ -147,6 +148,11 @@ export async function scanBannerLibrary(folder: string): Promise<BannerEntry[]> 
 
 export async function renderBanner(request: RenderBannerRequest): Promise<RenderedBanner> {
   return invoke('render_banner', { ...request })
+}
+
+/** The built-in flag backgrounds plus any PNG the user added to the same folder. */
+export async function listFlagPresets(): Promise<FlagPreset[]> {
+  return invoke('list_flag_presets')
 }
 
 export async function keepBannerRender(path: string): Promise<string> {

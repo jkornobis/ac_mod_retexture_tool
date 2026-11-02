@@ -33,6 +33,7 @@ describe('bannerLibraryStore settings', () => {
       backdrop: '#000000',
       fit: 'contain',
       backgroundPath: '/flags/a.png',
+      blend: 'normal',
       alignX: 0,
       alignY: 1,
       scalePercent: 60,

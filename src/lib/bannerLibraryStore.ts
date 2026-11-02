@@ -9,6 +9,7 @@ export const DEFAULT_BANNER_SETTINGS: BannerSettings = {
   backdrop: '#ffffff',
   fit: 'stretch',
   backgroundPath: null,
+  blend: 'normal',
   alignX: 0.5,
   alignY: 0.5,
   scalePercent: 100,
