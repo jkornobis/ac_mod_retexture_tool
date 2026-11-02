@@ -1,5 +1,5 @@
 use image::imageops::{self, FilterType};
-use image::{GenericImageView, Rgba, RgbaImage};
+use image::{Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -13,7 +13,8 @@ const MAX_TEXTURE_SIDE: u32 = 16384;
 const OPAQUE: u8 = 255;
 const HEX_DIGITS: usize = 6;
 const HEX_RADIX: u32 = 16;
-const HALF: f64 = 2.0;
+const MIN_SCALE: f64 = 0.1;
+const MAX_SCALE: f64 = 4.0;
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -62,11 +63,46 @@ pub struct RenderedBanner {
     pub height: u32,
 }
 
+/// Where the banner sits when it does not fill the texture, and how large it is. `align_x` and
+/// `align_y` run from 0 (left, top) to 1 (right, bottom); `scale` multiplies the fitted size.
+/// Stretch ignores both.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Placement {
+    pub align_x: f64,
+    pub align_y: f64,
+    pub scale: f64,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Placement {
+            align_x: 0.5,
+            align_y: 0.5,
+            scale: 1.0,
+        }
+    }
+}
+
+impl Placement {
+    fn tag(self) -> String {
+        format!(
+            "{}-{}-{}",
+            (self.align_x * 100.0).round(),
+            (self.align_y * 100.0).round(),
+            (self.scale * 100.0).round()
+        )
+    }
+}
+
 pub struct RenderSpec<'a> {
     pub width: u32,
     pub height: u32,
     pub backdrop: &'a str,
     pub fit: FitMode,
+    pub placement: Placement,
+    /// An image that fills the texture in place of the plain `backdrop`, e.g. a flag.
+    pub background: Option<&'a Path>,
     pub texture_name: &'a str,
 }
 
@@ -81,19 +117,38 @@ fn parse_backdrop(hex: &str) -> Result<Rgba<u8>, BannerError> {
     Ok(Rgba([channel(0)?, channel(2)?, channel(4)?, OPAQUE]))
 }
 
+impl RenderSpec<'_> {
+    /// Stretch ignores placement, so it must not make two files for the same picture.
+    fn placement_suffix(&self) -> String {
+        match self.fit {
+            FitMode::Stretch => String::new(),
+            _ => format!("_{}", self.placement.tag()),
+        }
+    }
+
+    fn background_suffix(&self) -> String {
+        self.background
+            .and_then(Path::file_stem)
+            .map_or_else(String::new, |s| {
+                format!("_bg-{}", safe_name(&s.to_string_lossy()))
+            })
+    }
+}
+
 fn scaled(side: u32, factor: f64) -> u32 {
     ((f64::from(side) * factor).round() as u32).max(1)
 }
 
-fn centered_offset(canvas: u32, size: u32) -> i64 {
-    ((f64::from(canvas) - f64::from(size)) / HALF).round() as i64
+fn aligned_offset(canvas: u32, size: u32, align: f64) -> i64 {
+    ((f64::from(canvas) - f64::from(size)) * align.clamp(0.0, 1.0)).round() as i64
 }
 
 /// Sizes the banner for the chosen fit and returns it with the offset where it sits on the canvas.
+/// An offset can be negative when the banner overflows; overlaying it trims what falls outside.
 fn place(art: &RgbaImage, spec: &RenderSpec) -> (RgbaImage, i64, i64) {
     let (target_w, target_h) = (f64::from(spec.width), f64::from(spec.height));
     let (art_w, art_h) = (f64::from(art.width()), f64::from(art.height()));
-    let factor = match spec.fit {
+    let fitted = match spec.fit {
         FitMode::Stretch => {
             let stretched = imageops::resize(art, spec.width, spec.height, FilterType::Lanczos3);
             return (stretched, 0, 0);
@@ -101,22 +156,27 @@ fn place(art: &RgbaImage, spec: &RenderSpec) -> (RgbaImage, i64, i64) {
         FitMode::Contain => (target_w / art_w).min(target_h / art_h),
         FitMode::Cover => (target_w / art_w).max(target_h / art_h),
     };
+    let factor = fitted * spec.placement.scale.clamp(MIN_SCALE, MAX_SCALE);
     let (w, h) = (scaled(art.width(), factor), scaled(art.height(), factor));
     let resized = imageops::resize(art, w, h, FilterType::Lanczos3);
-    let (dx, dy) = (
-        centered_offset(spec.width, w),
-        centered_offset(spec.height, h),
-    );
-    if spec.fit == FitMode::Cover {
-        let visible = resized.view(
-            (-dx).max(0) as u32,
-            (-dy).max(0) as u32,
-            spec.width.min(w),
-            spec.height.min(h),
-        );
-        return (visible.to_image(), 0, 0);
-    }
+    let dx = aligned_offset(spec.width, w, spec.placement.align_x);
+    let dy = aligned_offset(spec.height, h, spec.placement.align_y);
     (resized, dx, dy)
+}
+
+/// Fills the whole texture with the image, keeping its shape and trimming what overflows.
+fn fill_canvas(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
+    let factor = (f64::from(width) / f64::from(image.width()))
+        .max(f64::from(height) / f64::from(image.height()));
+    let resized = imageops::resize(
+        image,
+        scaled(image.width(), factor).max(width),
+        scaled(image.height(), factor).max(height),
+        FilterType::Lanczos3,
+    );
+    let x = (resized.width() - width) / 2;
+    let y = (resized.height() - height) / 2;
+    imageops::crop_imm(&resized, x, y, width, height).to_image()
 }
 
 fn safe_name(raw: &str) -> String {
@@ -151,7 +211,10 @@ pub fn render_banner_into(
     }
     let art = image::open(banner)?.to_rgba8();
     let (placed, dx, dy) = place(&art, spec);
-    let mut canvas = RgbaImage::from_pixel(spec.width, spec.height, backdrop);
+    let mut canvas = match spec.background {
+        Some(path) => fill_canvas(&image::open(path)?.to_rgba8(), spec.width, spec.height),
+        None => RgbaImage::from_pixel(spec.width, spec.height, backdrop),
+    };
     imageops::overlay(&mut canvas, &placed, dx, dy);
     if let Some(stock) = stock {
         let alpha = imageops::resize(stock, spec.width, spec.height, FilterType::Triangle);
@@ -164,12 +227,14 @@ pub fn render_banner_into(
         .file_stem()
         .map_or_else(|| "banner".into(), |s| s.to_string_lossy());
     let name = format!(
-        "{stem}__{}_{}x{}_{}_{}.png",
+        "{stem}__{}_{}x{}_{}_{}{}{}.png",
         safe_name(spec.texture_name),
         spec.width,
         spec.height,
         &spec.backdrop[1..],
-        spec.fit.label()
+        spec.fit.label(),
+        spec.placement_suffix(),
+        spec.background_suffix()
     );
     let out_path: PathBuf = out_dir.join(name);
     canvas.save(&out_path)?;
@@ -207,6 +272,8 @@ pub fn render_banner(
     height: u32,
     backdrop: String,
     fit: FitMode,
+    placement: Placement,
+    background_path: Option<String>,
     texture_name: String,
     stock: Option<StockSource>,
     cache: State<'_, Kn5Cache>,
@@ -218,6 +285,8 @@ pub fn render_banner(
         height,
         backdrop: &backdrop,
         fit,
+        placement,
+        background: background_path.as_deref().map(Path::new),
         texture_name: &texture_name,
     };
     render_banner_into(
@@ -244,6 +313,8 @@ mod tests {
             height,
             backdrop,
             fit,
+            placement: Placement::default(),
+            background: None,
             texture_name: "board.dds",
         }
     }
@@ -298,6 +369,100 @@ mod tests {
         assert_eq!(pixel_at(&out.path, 0, 10), BLACK);
         assert_eq!(pixel_at(&out.path, 20, 10), RED);
         assert_eq!(pixel_at(&out.path, 39, 10), BLACK);
+    }
+
+    #[test]
+    fn a_background_image_replaces_the_plain_colour_behind_the_logo() {
+        let (dir, logo) = fixture("logo.png", 10, 10, OPAQUE);
+        let (_bg_dir, flag) = fixture("flag.png", 80, 40, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
+        spec.placement.scale = 0.5;
+        spec.background = Some(flag.as_path());
+
+        let out = render(&logo, &spec, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 2, 2), RED);
+        assert_eq!(pixel_at(&out.path, 20, 10), RED);
+        assert!(out.path.ends_with("_bg-flag.png"));
+    }
+
+    #[test]
+    fn a_background_of_another_shape_still_fills_the_texture() {
+        let (dir, logo) = fixture("logo.png", 4, 4, OPAQUE);
+        let (_bg_dir, tall) = fixture("tall.png", 10, 100, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
+        spec.background = Some(tall.as_path());
+
+        let out = render(&logo, &spec, None, dir.path());
+
+        assert_eq!((out.width, out.height), (40, 20));
+        assert_eq!(pixel_at(&out.path, 0, 0), RED);
+        assert_eq!(pixel_at(&out.path, 39, 19), RED);
+    }
+
+    #[test]
+    fn errors_when_the_background_is_not_an_image() {
+        let (dir, logo) = fixture("logo.png", 4, 4, OPAQUE);
+        let junk = dir.path().join("junk.png");
+        std::fs::write(&junk, b"nope").expect("write");
+        let mut spec = spec(8, 8, WHITE, FitMode::Contain);
+        spec.background = Some(junk.as_path());
+
+        assert!(render_banner_into(&logo, &spec, None, &dir.path().join("out")).is_err());
+    }
+
+    #[test]
+    fn contain_sits_against_the_chosen_edge() {
+        let (dir, banner) = fixture("a.png", 20, 20, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
+        spec.placement.align_x = 0.0;
+
+        let out = render(&banner, &spec, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 5, 10), RED);
+        assert_eq!(pixel_at(&out.path, 30, 10), BLACK);
+    }
+
+    #[test]
+    fn scale_shrinks_the_banner_around_its_anchor() {
+        let (dir, banner) = fixture("a.png", 20, 20, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
+        spec.placement.scale = 0.5;
+
+        let out = render(&banner, &spec, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 20, 10), RED);
+        assert_eq!(pixel_at(&out.path, 20, 2), BLACK);
+        assert_eq!(pixel_at(&out.path, 12, 10), BLACK);
+    }
+
+    #[test]
+    fn scale_and_alignment_are_kept_within_sane_bounds() {
+        let (dir, banner) = fixture("a.png", 20, 20, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
+        spec.placement = Placement {
+            align_x: 9.0,
+            align_y: -3.0,
+            scale: 0.0,
+        };
+
+        let out = render(&banner, &spec, None, dir.path());
+
+        assert_eq!((out.width, out.height), (40, 20));
+    }
+
+    #[test]
+    fn each_placement_gets_its_own_file() {
+        let (_dir, banner) = fixture("a.png", 20, 20, OPAQUE);
+        let out = tempdir().expect("out");
+        let centred = spec(40, 20, WHITE, FitMode::Contain);
+        let mut left = spec(40, 20, WHITE, FitMode::Contain);
+        left.placement.align_x = 0.0;
+
+        let a = render_banner_into(&banner, &centred, None, out.path()).expect("a");
+        let b = render_banner_into(&banner, &left, None, out.path()).expect("b");
+
+        assert_ne!(a.path, b.path);
     }
 
     #[test]

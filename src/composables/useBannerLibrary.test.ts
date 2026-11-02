@@ -10,7 +10,16 @@ vi.mock('@/lib/tauri', () => ({
   clearBannerPreviews: vi.fn(),
 }))
 vi.mock('@/lib/bannerLibraryStore', () => ({
-  DEFAULT_BANNER_SETTINGS: { backdrop: '#ffffff', fit: 'stretch', keepStockTransparency: true },
+  DEFAULT_BANNER_SETTINGS: {
+    backdrop: '#ffffff',
+    fit: 'stretch',
+    backgroundPath: null,
+    backgroundPath: null,
+  alignX: 0.5,
+    alignY: 0.5,
+    scalePercent: 100,
+    keepStockTransparency: true,
+  },
   loadBannerFolder: vi.fn(),
   saveBannerFolder: vi.fn(),
   loadBannerSettings: vi.fn(),
@@ -31,7 +40,15 @@ import {
   scanBannerLibrary,
 } from '@/lib/tauri'
 
-const DEFAULTS = { backdrop: '#ffffff', fit: 'stretch', keepStockTransparency: true } as const
+const DEFAULTS = {
+  backdrop: '#ffffff',
+  fit: 'stretch',
+  backgroundPath: null,
+  alignX: 0.5,
+  alignY: 0.5,
+  scalePercent: 100,
+  keepStockTransparency: true,
+} as const
 
 const wide: BannerEntry = {
   id: 'wide',
@@ -174,7 +191,12 @@ describe('useBannerLibrary settings', () => {
 describe('useBannerLibrary render', () => {
   it('renders with the current options and the texture as the stock source', async () => {
     const library = useBannerLibrary()
-    await library.updateSettings({ backdrop: '#000000', fit: 'contain' })
+    await library.updateSettings({
+      backdrop: '#000000',
+      fit: 'contain',
+      alignX: 0,
+      scalePercent: 50,
+    })
 
     await library.render(kn5Texture, wide, '/mods/track')
 
@@ -184,6 +206,7 @@ describe('useBannerLibrary render', () => {
       height: 128,
       backdrop: '#000000',
       fit: 'contain',
+      placement: { alignX: 0, alignY: 0.5, scale: 0.5 },
       textureName: 'board.dds',
       stock: { source: 'kn5', kn5Path: '/mods/track/track.kn5', textureName: 'board.dds' },
     })

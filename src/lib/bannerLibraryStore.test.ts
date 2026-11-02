@@ -29,7 +29,15 @@ describe('bannerLibraryStore settings', () => {
   })
 
   it('remembers saved settings', async () => {
-    const settings = { backdrop: '#000000', fit: 'contain', keepStockTransparency: false } as const
+    const settings = {
+      backdrop: '#000000',
+      fit: 'contain',
+      backgroundPath: '/flags/a.png',
+      alignX: 0,
+      alignY: 1,
+      scalePercent: 60,
+      keepStockTransparency: false,
+    } as const
     await saveBannerSettings(settings)
     expect(await loadBannerSettings()).toEqual(settings)
   })

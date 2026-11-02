@@ -97,9 +97,25 @@ export type StockSource =
   | { source: 'kn5'; kn5Path: string; textureName: string }
   | { source: 'skin'; modPath: string; filePath: string }
 
+/** 0 is left or top, 0.5 the middle, 1 right or bottom. */
+export type Anchor = 0 | 0.5 | 1
+
+export interface BannerPlacement {
+  alignX: number
+  alignY: number
+  /** Multiplies the fitted size: 1 is as fitted, 0.5 half. */
+  scale: number
+}
+
 export interface BannerSettings {
   backdrop: string
   fit: FitMode
+  /** An image that fills the texture in place of the plain background colour. */
+  backgroundPath: string | null
+  alignX: Anchor
+  alignY: Anchor
+  /** Percent of the fitted size. */
+  scalePercent: number
   keepStockTransparency: boolean
 }
 
@@ -109,6 +125,8 @@ export interface RenderBannerRequest {
   height: number
   backdrop: string
   fit: FitMode
+  placement: BannerPlacement
+  backgroundPath?: string
   textureName: string
   stock?: StockSource
 }

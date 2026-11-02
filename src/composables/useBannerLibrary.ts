@@ -28,6 +28,8 @@ export interface RankedBanner {
   stretch: number
 }
 
+const PERCENT = 100
+
 const folder = ref<string | undefined>(undefined)
 const settings = ref<BannerSettings>({ ...DEFAULT_BANNER_SETTINGS })
 const banners = ref<BannerEntry[]>([])
@@ -106,6 +108,12 @@ export function useBannerLibrary() {
       height: texture.height,
       backdrop: settings.value.backdrop,
       fit: settings.value.fit,
+      backgroundPath: settings.value.backgroundPath ?? undefined,
+      placement: {
+        alignX: settings.value.alignX,
+        alignY: settings.value.alignY,
+        scale: settings.value.scalePercent / PERCENT,
+      },
       textureName: texture.name,
       stock: settings.value.keepStockTransparency ? stockSourceFor(texture, modPath) : undefined,
     })

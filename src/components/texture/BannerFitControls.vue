@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useBannerLibrary } from '@/composables/useBannerLibrary'
 import type { FitMode } from '@/types/index'
+import BannerBackgroundControls from './BannerBackgroundControls.vue'
+import BannerPlacementControls from './BannerPlacementControls.vue'
 
 const FIT_OPTIONS: { value: FitMode; label: string; hint: string }[] = [
   { value: 'stretch', label: 'Stretch', hint: 'Squeeze the banner to the texture shape' },
@@ -32,6 +34,8 @@ function handleTransparencyChange(e: Event) {
 }
 
 defineExpose({
+  BannerBackgroundControls,
+  BannerPlacementControls,
   FIT_OPTIONS,
   BACKDROP_PRESETS,
   settings,
@@ -58,6 +62,9 @@ defineExpose({
         {{ option.label }}
       </button>
     </div>
+
+    <BannerPlacementControls />
+    <BannerBackgroundControls />
 
     <div class="flex items-center gap-2">
       <span>Background</span>

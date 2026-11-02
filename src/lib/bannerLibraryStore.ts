@@ -8,6 +8,10 @@ const SETTINGS_KEY = 'settings'
 export const DEFAULT_BANNER_SETTINGS: BannerSettings = {
   backdrop: '#ffffff',
   fit: 'stretch',
+  backgroundPath: null,
+  alignX: 0.5,
+  alignY: 0.5,
+  scalePercent: 100,
   keepStockTransparency: true,
 }
 
