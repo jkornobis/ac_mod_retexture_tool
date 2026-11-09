@@ -25,6 +25,7 @@ pub fn run() {
             commands::banner_render::render_banner,
             commands::banner_flags::list_flag_presets,
             commands::banner_cache::keep_banner_render,
+            commands::banner_cache::save_banner_to_library,
             commands::banner_cache::clear_banner_previews,
             commands::decode::decode_mod_textures,
             commands::decode::cancel_decode,

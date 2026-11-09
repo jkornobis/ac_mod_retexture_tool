@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DownloadIcon, GridIcon, SearchIcon } from 'lucide-vue-next'
+import { DownloadIcon, GridIcon, ImagePlusIcon, SearchIcon } from 'lucide-vue-next'
 import { useTextureFilter } from '@/composables/useTextureFilter'
 import type { TextureCategory, TextureDensity } from '@/types/index'
 
@@ -13,6 +13,7 @@ const emit = defineEmits<{
   'select-all': []
   'deselect-all': []
   extract: []
+  'open-banners': []
 }>()
 
 const { activeCategory, searchQuery, density, setCategory, setSearch, setDensity } =
@@ -41,6 +42,7 @@ const DENSITIES: { key: TextureDensity; icon: number }[] = [
 
 defineExpose({
   GridIcon,
+  ImagePlusIcon,
   SearchIcon,
   DownloadIcon,
   activeCategory,
@@ -123,6 +125,15 @@ defineExpose({
       @click="$emit('deselect-all')"
     >
       Deselect
+    </button>
+    <button
+      class="flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-[7px] border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      :disabled="selectedCount === 0"
+      :title="selectedCount === 0 ? 'Select a texture, then pick a banner from your library' : 'Pick a banner from your library for the selected textures'"
+      @click="$emit('open-banners')"
+    >
+      <ImagePlusIcon :size="12" />
+      Banner library
     </button>
     <button
       v-if="selectedCount > 0"

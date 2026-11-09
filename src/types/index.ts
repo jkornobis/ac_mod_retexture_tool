@@ -97,10 +97,22 @@ export type StockSource =
   | { source: 'kn5'; kn5Path: string; textureName: string }
   | { source: 'skin'; modPath: string; filePath: string }
 
-/** 0 is left or top, 0.5 the middle, 1 right or bottom. */
-/** How the banner mixes with the background: multiply drops its white, screen drops its black. */
-export type BlendMode = 'normal' | 'multiply' | 'screen'
+/** The logo as drawn, with every colour flipped, or all white. */
+export type LogoColor = 'original' | 'inverted' | 'white'
 
+/** How a tall texture is worked on: laid flat, then turned back a quarter right or left. */
+export type Turn = 'none' | 'cw' | 'ccw'
+
+/** How the cloth hangs: broad satin sweeps, a flag fluttering from its pole, or folds across the corner. */
+export type ClothStyle = 'satin' | 'flutter' | 'diagonal'
+
+/** A plain construction behind the logo. */
+export type PatternStyle = 'stripes' | 'diagonal' | 'checker'
+
+/** Fine lines raised as a relief in the background, with the pattern, under the flag and logo. */
+export type LineStyle = 'none' | 'ribbon' | 'streams' | 'crossing'
+
+/** 0 is left or top, 0.5 the middle, 1 right or bottom. */
 export type Anchor = 0 | 0.5 | 1
 
 export interface BannerPlacement {
@@ -113,14 +125,57 @@ export interface BannerPlacement {
 export interface BannerSettings {
   backdrop: string
   fit: FitMode
-  /** An image that fills the texture in place of the plain background colour. */
+  /** A flag or image laid over the background colour or pattern; none when empty. */
   backgroundPath: string | null
-  blend: BlendMode
+  /** The background is the plain colour or the pattern; the other is kept for later. */
+  theme: 'colour' | 'pattern'
+  /** How the flag or image sits, like the logo's own fit, position and size. */
+  flagFit: FitMode
+  flagAlignX: Anchor
+  flagAlignY: Anchor
+  flagScalePercent: number
+  logoColor: LogoColor
+  /** Lay a tall texture flat while composing it, then turn it back. */
+  turn: Turn
+  /** The pattern used when the theme is a pattern; its first colour is the backdrop. */
+  pattern: PatternStyle
+  patternColor: string
+  /** How many bands or squares fit along the longer side. */
+  patternCells: number
+  clothOn: boolean
+  clothStyle: ClothStyle
+  /** 0 is a calm flag, 100 a strong wind. */
+  clothWindy: number
+  /** Percent: 100 as designed, more makes broader, simpler folds. */
+  clothZoom: number
+  /** -100 draws the folds out tall, 100 draws them out wide. */
+  clothStretch: number
+  lines: LineStyle
+  /** Lines in a full ribbon: more is denser. */
+  linesCount: number
+  /** Percent of the height the lines are slid down; negative slides them up. */
+  linesShift: number
+  /** The folds cross the logo too, instead of the logo sitting flat on the cloth. */
+  foldsOverLogo: boolean
+  /** The first-run tutorial in the picker has been dismissed. */
+  tutorialSeen: boolean
   alignX: Anchor
   alignY: Anchor
   /** Percent of the fitted size. */
   scalePercent: number
   keepStockTransparency: boolean
+}
+
+/** A look the user kept: the style of a banner, without its logo or flag. */
+export interface SavedLook {
+  id: string
+  name: string
+  settings: Partial<BannerSettings>
+}
+
+export interface SavedBanner {
+  path: string
+  folder: string
 }
 
 export interface FlagPreset {
@@ -135,8 +190,27 @@ export interface RenderBannerRequest {
   backdrop: string
   fit: FitMode
   placement: BannerPlacement
-  blend: BlendMode
+  logoColor: LogoColor
+  turn: Turn
+  /** 0 to 1; left out for a flat banner. */
+  clothWindy?: number
+  clothStyle: ClothStyle
+  /** 1 as designed; more makes broader folds. */
+  clothZoom: number
+  /** -1 tall, 1 wide. */
+  clothStretch: number
+  lines: LineStyle
+  linesCount: number
+  /** Share of the height the lines are slid down, -0.5 to 0.5. */
+  linesShift: number
+  foldsOverLogo: boolean
+  /** `none` leaves the plain backdrop colour. */
+  pattern: PatternStyle | 'none'
+  patternColor: string
+  patternCells: number
   backgroundPath?: string
+  backgroundFit: FitMode
+  backgroundPlacement: BannerPlacement
   textureName: string
   stock?: StockSource
 }

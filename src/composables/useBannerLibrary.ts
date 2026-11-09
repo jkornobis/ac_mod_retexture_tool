@@ -12,6 +12,7 @@ import {
   keepBannerRender,
   previewReplacementImage,
   renderBanner,
+  saveBannerToLibrary,
   scanBannerLibrary,
 } from '@/lib/tauri'
 import type {
@@ -108,8 +109,26 @@ export function useBannerLibrary() {
       height: texture.height,
       backdrop: settings.value.backdrop,
       fit: settings.value.fit,
-      blend: settings.value.blend,
+      logoColor: settings.value.logoColor,
+      turn: settings.value.turn,
+      clothWindy: settings.value.clothOn ? settings.value.clothWindy / PERCENT : undefined,
+      clothStyle: settings.value.clothStyle,
+      clothZoom: settings.value.clothZoom / PERCENT,
+      clothStretch: settings.value.clothStretch / PERCENT,
+      lines: settings.value.lines,
+      linesCount: settings.value.linesCount,
+      linesShift: settings.value.linesShift / PERCENT,
+      foldsOverLogo: settings.value.foldsOverLogo,
+      pattern: settings.value.theme === 'pattern' ? settings.value.pattern : 'none',
+      patternColor: settings.value.patternColor,
+      patternCells: settings.value.patternCells,
       backgroundPath: settings.value.backgroundPath ?? undefined,
+      backgroundFit: settings.value.flagFit,
+      backgroundPlacement: {
+        alignX: settings.value.flagAlignX,
+        alignY: settings.value.flagAlignY,
+        scale: settings.value.flagScalePercent / PERCENT,
+      },
       placement: {
         alignX: settings.value.alignX,
         alignY: settings.value.alignY,
@@ -151,6 +170,17 @@ export function useBannerLibrary() {
     return matches
   }
 
+  /** Keeps a finished render in the library so it is offered as a banner from now on. */
+  async function saveToLibrary(rendered: RenderedBanner): Promise<string> {
+    const saved = await saveBannerToLibrary(rendered.path, folder.value)
+    if (!folder.value) {
+      folder.value = saved.folder
+      await saveBannerFolder(saved.folder)
+    }
+    await refresh()
+    return saved.path
+  }
+
   function discardPreviews() {
     clearBannerPreviews().catch((err) => console.warn('Failed to clear banner previews:', err))
   }
@@ -169,6 +199,7 @@ export function useBannerLibrary() {
     render,
     matchFor,
     matchesFor,
+    saveToLibrary,
     discardPreviews,
   }
 }

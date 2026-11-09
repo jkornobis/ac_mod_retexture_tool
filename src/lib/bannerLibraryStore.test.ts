@@ -33,7 +33,26 @@ describe('bannerLibraryStore settings', () => {
       backdrop: '#000000',
       fit: 'contain',
       backgroundPath: '/flags/a.png',
-      blend: 'normal',
+      theme: 'colour',
+      flagFit: 'contain',
+      flagAlignX: 1,
+      flagAlignY: 0,
+      flagScalePercent: 150,
+      logoColor: 'white',
+      turn: 'ccw',
+      pattern: 'stripes',
+      patternColor: '#000000',
+      patternCells: 8,
+      clothOn: false,
+      clothStyle: 'satin',
+      clothWindy: 40,
+      clothZoom: 100,
+      clothStretch: 0,
+      lines: 'none',
+      linesCount: 48,
+      linesShift: 0,
+      foldsOverLogo: false,
+      tutorialSeen: false,
       alignX: 0,
       alignY: 1,
       scalePercent: 60,
@@ -41,6 +60,12 @@ describe('bannerLibraryStore settings', () => {
     } as const
     await saveBannerSettings(settings)
     expect(await loadBannerSettings()).toEqual(settings)
+  })
+
+  it('turns the old flag theme into the colour, since the flag is now a layer of its own', async () => {
+    await saveBannerSettings({ ...DEFAULT_BANNER_SETTINGS, theme: 'image' } as never)
+
+    expect((await loadBannerSettings()).theme).toBe('colour')
   })
 
   it('fills in fields that an older save did not have', async () => {

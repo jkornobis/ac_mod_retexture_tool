@@ -10,14 +10,15 @@ import type {
   BannerEntry,
   EnhanceOptions,
   EnhanceResult,
+  FlagPreset,
   ImportScanResult,
   LibraryEntry,
   Mod,
   ProgressInfo,
-  FlagPreset,
   RenderBannerRequest,
   RenderedBanner,
   RepackOptions,
+  SavedBanner,
   Texture,
   TextureReplacementOpt,
 } from '@/types/index'
@@ -157,6 +158,10 @@ export async function listFlagPresets(): Promise<FlagPreset[]> {
 
 export async function keepBannerRender(path: string): Promise<string> {
   return invoke('keep_banner_render', { path })
+}
+
+export async function saveBannerToLibrary(path: string, folder?: string): Promise<SavedBanner> {
+  return invoke('save_banner_to_library', { path, folder })
 }
 
 export async function clearBannerPreviews(): Promise<void> {

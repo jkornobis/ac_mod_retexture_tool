@@ -13,17 +13,65 @@ const texture = {
 
 function mountPreview(props: Partial<InstanceType<typeof BannerPreview>['$props']> = {}) {
   return mount(BannerPreview, {
-    props: { texture, isRendering: false, canApply: true, previewUrl: 'data:new', ...props },
+    props: { texture, isRendering: false, previewUrl: 'data:new', ...props },
   })
 }
 
 describe('BannerPreview', () => {
-  it('shows the current texture next to the new one at its real size', () => {
+  it('shows the new texture over the current one in one frame, at its real size', () => {
     const wrapper = mountPreview()
 
     expect(wrapper.get('img[alt="Current board.dds"]').attributes('src')).toBe('data:current')
     expect(wrapper.get('img[alt="New board.dds"]').attributes('src')).toBe('data:new')
     expect(wrapper.text()).toContain('New, at 512×128')
+  })
+
+  it('lets the new and current banner be compared by dragging a divider', async () => {
+    const wrapper = mountPreview()
+    const overlay = () =>
+      wrapper.get('img[alt="New board.dds"]').element.parentElement as HTMLElement
+
+    expect(overlay().style.clipPath).toContain('40%')
+    await wrapper.get('input[type="range"]').setValue('25')
+
+    expect(overlay().style.clipPath).toContain('75%')
+    expect(wrapper.find('[data-divider]').exists()).toBe(true)
+  })
+
+  it('has nothing to compare until both pictures exist', () => {
+    const wrapper = mountPreview({ previewUrl: undefined })
+
+    expect(wrapper.find('input[type="range"]').exists()).toBe(false)
+    expect(wrapper.find('[data-divider]').exists()).toBe(false)
+  })
+
+  it('shows the real pixels on demand', async () => {
+    const wrapper = mountPreview()
+    const width = () => (wrapper.findComponent({ name: 'BannerCompare' }).vm as unknown as {
+      frame: { width: string }
+    }).frame.width
+
+    expect(width()).toContain('100cqw')
+    await wrapper.get('button[aria-pressed]').trigger('click')
+
+    expect(width()).toBe('512px')
+    expect(wrapper.get('button[aria-pressed]').text()).toContain('Fit to window')
+  })
+
+  it('dims the picture while it is being redrawn, and says so', () => {
+    const wrapper = mountPreview({ isRendering: true })
+    const frame = wrapper.get('[data-divider]').element.parentElement as HTMLElement
+
+    expect(frame.style.opacity).toBe('0.55')
+    expect(wrapper.text()).toContain('Updating')
+  })
+
+  it('keeps the last good picture beside an error and names it', () => {
+    const wrapper = mountPreview({ error: 'render failed' })
+
+    expect(wrapper.text()).toContain('render failed')
+    expect(wrapper.text()).toContain('last one that worked')
+    expect(wrapper.find('img[alt="New board.dds"]').exists()).toBe(true)
   })
 
   it('shows a spinner while rendering', () => {
@@ -41,24 +89,32 @@ describe('BannerPreview', () => {
     )
   })
 
-  it('uses a custom label for the button', () => {
-    expect(mountPreview({ applyLabel: 'Use for 3 textures' }).get('button').text()).toBe(
-      'Use for 3 textures',
-    )
-    expect(mountPreview().get('button').text()).toBe('Use this banner')
+  it('shows a turned tall flag lying flat, as it is composed', () => {
+    const tall = { ...texture, width: 256, height: 1024 } as Texture
+    const wrapper = mountPreview({ texture: tall, turn: 'cw' })
+
+    expect(wrapper.findAll('[data-flat]')).toHaveLength(1)
   })
 
-  it('emits apply when the button is clicked', async () => {
-    const wrapper = mountPreview()
+  it('shows a tall flag upright when it is not turned', () => {
+    const tall = { ...texture, width: 256, height: 1024 } as Texture
 
-    await wrapper.get('button').trigger('click')
-
-    expect(wrapper.emitted('apply')).toHaveLength(1)
+    expect(mountPreview({ texture: tall, turn: 'none' }).find('[data-flat]').exists()).toBe(false)
   })
 
-  it('cannot apply while there is nothing to apply', async () => {
-    const wrapper = mountPreview({ canApply: false })
+  it('also shows a turned flag upright, as it sits in the game', () => {
+    const tall = { ...texture, width: 256, height: 1024 } as Texture
+    const wrapper = mountPreview({ texture: tall, turn: 'cw' })
 
-    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Upright, as it sits in the game')
+    expect(wrapper.find('img[alt="New board.dds upright"]').exists()).toBe(true)
+    expect(wrapper.find('img[alt="Current board.dds upright"]').exists()).toBe(true)
+  })
+
+  it('shows no upright view for a wide texture or a flag left upright', () => {
+    const tall = { ...texture, width: 256, height: 1024 } as Texture
+
+    expect(mountPreview({ turn: 'cw' }).text()).not.toContain('Upright')
+    expect(mountPreview({ texture: tall, turn: 'none' }).text()).not.toContain('Upright')
   })
 })

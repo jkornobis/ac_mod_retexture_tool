@@ -4,9 +4,12 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-use crate::commands::banner_blend::{composite, BlendMode};
 use crate::commands::banner_cache::previews_dir;
+use crate::commands::banner_cloth::{shade, ClothStyle, Drape};
 use crate::commands::banner_library::BannerError;
+use crate::commands::banner_lines::{emboss, LineStyle};
+use crate::commands::banner_pattern::{paint, Pattern};
+use crate::commands::banner_tint::{tint, LogoColor};
 use crate::commands::texture::{cached_texture_map, read_skin_dds, Kn5Cache};
 use crate::converters::dds;
 
@@ -34,6 +37,29 @@ impl FitMode {
             FitMode::Stretch => "stretch",
             FitMode::Contain => "contain",
             FitMode::Cover => "cover",
+        }
+    }
+}
+
+/// How a tall texture is worked on: laid flat so the logo reads along it, then turned back.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Turn {
+    /// Work on the texture as it is.
+    #[default]
+    None,
+    /// Lay it flat, then turn the result a quarter clockwise.
+    Cw,
+    /// Lay it flat, then turn the result a quarter counter-clockwise.
+    Ccw,
+}
+
+impl Turn {
+    fn label(self) -> &'static str {
+        match self {
+            Turn::None => "none",
+            Turn::Cw => "cw",
+            Turn::Ccw => "ccw",
         }
     }
 }
@@ -102,9 +128,28 @@ pub struct RenderSpec<'a> {
     pub backdrop: &'a str,
     pub fit: FitMode,
     pub placement: Placement,
-    pub blend: BlendMode,
-    /// An image that fills the texture in place of the plain `backdrop`, e.g. a flag.
+    pub logo_color: LogoColor,
+    pub turn: Turn,
+    /// How windy the cloth folds are, 0 to 1; `None` leaves the banner flat.
+    pub cloth: Option<f64>,
+    pub cloth_style: ClothStyle,
+    /// How big the folds are and how they are drawn out.
+    pub cloth_drape: Drape,
+    pub lines: LineStyle,
+    /// Lines in a full ribbon: more is denser.
+    pub lines_count: u32,
+    /// Slides the lines down by this share of the height; negative slides them up.
+    pub lines_shift: f64,
+    /// Whether the folds also cross the logo; otherwise the logo sits flat on the folded cloth.
+    pub folds_over_logo: bool,
+    /// An image laid over the backdrop and pattern, e.g. a flag, with its own fit and position.
     pub background: Option<&'a Path>,
+    pub background_fit: FitMode,
+    pub background_placement: Placement,
+    /// A plain construction over the backdrop colour.
+    pub pattern: Pattern,
+    pub pattern_color: &'a str,
+    pub pattern_cells: u32,
     pub texture_name: &'a str,
 }
 
@@ -128,10 +173,86 @@ impl RenderSpec<'_> {
         }
     }
 
-    fn blend_suffix(&self) -> String {
-        match self.blend {
-            BlendMode::Normal => String::new(),
-            mode => format!("_{}", mode.label()),
+    fn logo_color_suffix(&self) -> String {
+        match self.logo_color {
+            LogoColor::Original => String::new(),
+            color => format!("_logo-{}", color.label()),
+        }
+    }
+
+    fn turn_suffix(&self) -> String {
+        match self.turn {
+            Turn::None => String::new(),
+            turn => format!("_turn-{}", turn.label()),
+        }
+    }
+
+    /// The size the picture is composed at: a turned tall texture is worked on lying flat.
+    fn work_size(&self) -> (u32, u32) {
+        if self.turn != Turn::None && self.height > self.width {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        }
+    }
+
+    fn is_turned(&self) -> bool {
+        self.work_size() != (self.width, self.height)
+    }
+
+    fn cloth_suffix(&self) -> String {
+        match self.cloth {
+            None => String::new(),
+            Some(windy) if self.folds_over_logo => {
+                format!(
+                    "_cloth-{}-{}{}-over",
+                    self.cloth_style.label(),
+                    percent(windy),
+                    self.drape_tag()
+                )
+            }
+            Some(windy) => format!(
+                "_cloth-{}-{}{}",
+                self.cloth_style.label(),
+                percent(windy),
+                self.drape_tag()
+            ),
+        }
+    }
+
+    /// Left out at the default so older file names stay as they were.
+    fn drape_tag(&self) -> String {
+        if self.cloth_drape == Drape::default() {
+            return String::new();
+        }
+        format!(
+            "-z{}-s{}",
+            (self.cloth_drape.zoom * 100.0).round(),
+            (self.cloth_drape.stretch * 100.0).round()
+        )
+    }
+
+    fn lines_suffix(&self) -> String {
+        match self.lines {
+            LineStyle::None => String::new(),
+            style => format!(
+                "_lines-{}-{}-{}",
+                style.label(),
+                self.lines_count,
+                (self.lines_shift * 100.0).round()
+            ),
+        }
+    }
+
+    fn pattern_suffix(&self) -> String {
+        match self.pattern {
+            Pattern::None => String::new(),
+            pattern => format!(
+                "_pat-{}-{}-{}",
+                pattern.label(),
+                self.pattern_color.trim_start_matches('#'),
+                self.pattern_cells
+            ),
         }
     }
 
@@ -139,8 +260,23 @@ impl RenderSpec<'_> {
         self.background
             .and_then(Path::file_stem)
             .map_or_else(String::new, |s| {
-                format!("_bg-{}", safe_name(&s.to_string_lossy()))
+                let place = match self.background_fit {
+                    FitMode::Stretch => "stretch".to_string(),
+                    fit => format!("{}-{}", fit.label(), self.background_placement.tag()),
+                };
+                format!("_bg-{}-{place}", safe_name(&s.to_string_lossy()))
             })
+    }
+}
+
+fn percent(windy: f64) -> u32 {
+    (windy.clamp(0.0, 1.0) * 100.0).round() as u32
+}
+
+/// Lays the cloth folds over the picture so far.
+fn fold(canvas: &mut RgbaImage, spec: &RenderSpec) {
+    if let Some(windy) = spec.cloth {
+        shade(canvas, spec.cloth_style, windy, spec.cloth_drape);
     }
 }
 
@@ -154,38 +290,28 @@ fn aligned_offset(canvas: u32, size: u32, align: f64) -> i64 {
 
 /// Sizes the banner for the chosen fit and returns it with the offset where it sits on the canvas.
 /// An offset can be negative when the banner overflows; overlaying it trims what falls outside.
-fn place(art: &RgbaImage, spec: &RenderSpec) -> (RgbaImage, i64, i64) {
-    let (target_w, target_h) = (f64::from(spec.width), f64::from(spec.height));
+fn place(
+    art: &RgbaImage,
+    (width, height): (u32, u32),
+    fit: FitMode,
+    placement: Placement,
+) -> (RgbaImage, i64, i64) {
+    let (target_w, target_h) = (f64::from(width), f64::from(height));
     let (art_w, art_h) = (f64::from(art.width()), f64::from(art.height()));
-    let fitted = match spec.fit {
+    let fitted = match fit {
         FitMode::Stretch => {
-            let stretched = imageops::resize(art, spec.width, spec.height, FilterType::Lanczos3);
+            let stretched = imageops::resize(art, width, height, FilterType::Lanczos3);
             return (stretched, 0, 0);
         }
         FitMode::Contain => (target_w / art_w).min(target_h / art_h),
         FitMode::Cover => (target_w / art_w).max(target_h / art_h),
     };
-    let factor = fitted * spec.placement.scale.clamp(MIN_SCALE, MAX_SCALE);
+    let factor = fitted * placement.scale.clamp(MIN_SCALE, MAX_SCALE);
     let (w, h) = (scaled(art.width(), factor), scaled(art.height(), factor));
     let resized = imageops::resize(art, w, h, FilterType::Lanczos3);
-    let dx = aligned_offset(spec.width, w, spec.placement.align_x);
-    let dy = aligned_offset(spec.height, h, spec.placement.align_y);
+    let dx = aligned_offset(width, w, placement.align_x);
+    let dy = aligned_offset(height, h, placement.align_y);
     (resized, dx, dy)
-}
-
-/// Fills the whole texture with the image, keeping its shape and trimming what overflows.
-fn fill_canvas(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
-    let factor = (f64::from(width) / f64::from(image.width()))
-        .max(f64::from(height) / f64::from(image.height()));
-    let resized = imageops::resize(
-        image,
-        scaled(image.width(), factor).max(width),
-        scaled(image.height(), factor).max(height),
-        FilterType::Lanczos3,
-    );
-    let x = (resized.width() - width) / 2;
-    let y = (resized.height() - height) / 2;
-    imageops::crop_imm(&resized, x, y, width, height).to_image()
 }
 
 fn safe_name(raw: &str) -> String {
@@ -218,13 +344,38 @@ pub fn render_banner_into(
             max: MAX_TEXTURE_SIDE,
         });
     }
-    let art = image::open(banner)?.to_rgba8();
-    let (placed, dx, dy) = place(&art, spec);
-    let mut canvas = match spec.background {
-        Some(path) => fill_canvas(&image::open(path)?.to_rgba8(), spec.width, spec.height),
-        None => RgbaImage::from_pixel(spec.width, spec.height, backdrop),
-    };
-    composite(&mut canvas, &placed, dx, dy, spec.blend);
+    let mut art = image::open(banner)?.to_rgba8();
+    tint(&mut art, spec.logo_color);
+    let work = spec.work_size();
+    let (placed, dx, dy) = place(&art, work, spec.fit, spec.placement);
+    let mut canvas = RgbaImage::from_pixel(work.0, work.1, backdrop);
+    if spec.pattern != Pattern::None {
+        paint(
+            &mut canvas,
+            spec.pattern,
+            parse_backdrop(spec.pattern_color)?,
+            spec.pattern_cells,
+        );
+    }
+    emboss(&mut canvas, spec.lines, spec.lines_count, spec.lines_shift);
+    if let Some(path) = spec.background {
+        let flag = image::open(path)?.to_rgba8();
+        let (laid, fx, fy) = place(&flag, work, spec.background_fit, spec.background_placement);
+        imageops::overlay(&mut canvas, &laid, fx, fy);
+    }
+    if spec.folds_over_logo {
+        imageops::overlay(&mut canvas, &placed, dx, dy);
+        fold(&mut canvas, spec);
+    } else {
+        fold(&mut canvas, spec);
+        imageops::overlay(&mut canvas, &placed, dx, dy);
+    }
+    if spec.is_turned() {
+        canvas = match spec.turn {
+            Turn::Ccw => imageops::rotate270(&canvas),
+            _ => imageops::rotate90(&canvas),
+        };
+    }
     if let Some(stock) = stock {
         let alpha = imageops::resize(stock, spec.width, spec.height, FilterType::Triangle);
         for (pixel, original) in canvas.pixels_mut().zip(alpha.pixels()) {
@@ -236,14 +387,18 @@ pub fn render_banner_into(
         .file_stem()
         .map_or_else(|| "banner".into(), |s| s.to_string_lossy());
     let name = format!(
-        "{stem}__{}_{}x{}_{}_{}{}{}{}.png",
+        "{stem}__{}_{}x{}_{}_{}{}{}{}{}{}{}{}.png",
         safe_name(spec.texture_name),
         spec.width,
         spec.height,
         &spec.backdrop[1..],
         spec.fit.label(),
         spec.placement_suffix(),
-        spec.blend_suffix(),
+        spec.logo_color_suffix(),
+        spec.turn_suffix(),
+        spec.cloth_suffix(),
+        spec.lines_suffix(),
+        spec.pattern_suffix(),
         spec.background_suffix()
     );
     let out_path: PathBuf = out_dir.join(name);
@@ -283,8 +438,22 @@ pub fn render_banner(
     backdrop: String,
     fit: FitMode,
     placement: Placement,
-    blend: BlendMode,
+    logo_color: LogoColor,
+    turn: Turn,
+    cloth_windy: Option<f64>,
+    cloth_style: ClothStyle,
+    cloth_zoom: f64,
+    cloth_stretch: f64,
+    lines: LineStyle,
+    lines_count: u32,
+    lines_shift: f64,
+    folds_over_logo: bool,
+    pattern: Pattern,
+    pattern_color: String,
+    pattern_cells: u32,
     background_path: Option<String>,
+    background_fit: FitMode,
+    background_placement: Placement,
     texture_name: String,
     stock: Option<StockSource>,
     cache: State<'_, Kn5Cache>,
@@ -297,8 +466,24 @@ pub fn render_banner(
         backdrop: &backdrop,
         fit,
         placement,
-        blend,
+        logo_color,
+        turn,
+        cloth: cloth_windy,
+        cloth_style,
+        cloth_drape: Drape {
+            zoom: cloth_zoom,
+            stretch: cloth_stretch,
+        },
+        lines,
+        lines_count,
+        lines_shift,
+        folds_over_logo,
+        pattern,
+        pattern_color: &pattern_color,
+        pattern_cells,
         background: background_path.as_deref().map(Path::new),
+        background_fit,
+        background_placement,
         texture_name: &texture_name,
     };
     render_banner_into(
@@ -326,8 +511,21 @@ mod tests {
             backdrop,
             fit,
             placement: Placement::default(),
-            blend: BlendMode::Normal,
+            logo_color: LogoColor::Original,
+            turn: Turn::None,
+            cloth: None,
+            cloth_style: ClothStyle::Satin,
+            cloth_drape: Drape::default(),
+            lines: LineStyle::None,
+            lines_count: crate::commands::banner_lines::DEFAULT_COUNT,
+            lines_shift: 0.0,
+            folds_over_logo: false,
+            pattern: Pattern::None,
+            pattern_color: "#000000",
+            pattern_cells: 8,
             background: None,
+            background_fit: FitMode::Cover,
+            background_placement: Placement::default(),
             texture_name: "board.dds",
         }
     }
@@ -396,7 +594,7 @@ mod tests {
 
         assert_eq!(pixel_at(&out.path, 2, 2), RED);
         assert_eq!(pixel_at(&out.path, 20, 10), RED);
-        assert!(out.path.ends_with("_bg-flag.png"));
+        assert!(out.path.ends_with("_bg-flag-cover-50-50-100.png"));
     }
 
     #[test]
@@ -425,21 +623,116 @@ mod tests {
     }
 
     #[test]
-    fn multiply_drops_the_white_box_around_a_logo_onto_the_background() {
-        let dir = tempdir().expect("dir");
-        let white_box = dir.path().join("box.png");
-        RgbaImage::from_pixel(10, 10, Rgba([255, 255, 255, OPAQUE]))
-            .save(&white_box)
-            .expect("box");
-        let (_bg_dir, flag) = fixture("flag.png", 40, 20, OPAQUE);
-        let mut spec = spec(40, 20, "#000000", FitMode::Stretch);
+    fn the_logo_can_be_turned_white_or_inverted_and_gets_its_own_file() {
+        let (dir, logo) = fixture("logo.png", 10, 10, OPAQUE);
+        let plain = spec(10, 10, "#000000", FitMode::Stretch);
+        let mut white = spec(10, 10, "#000000", FitMode::Stretch);
+        white.logo_color = LogoColor::White;
+        let mut inverted = spec(10, 10, "#000000", FitMode::Stretch);
+        inverted.logo_color = LogoColor::Inverted;
+
+        let original = render(&logo, &plain, None, dir.path());
+        let whitened = render(&logo, &white, None, dir.path());
+        let flipped = render(&logo, &inverted, None, dir.path());
+
+        assert_eq!(pixel_at(&original.path, 5, 5), RED);
+        assert_eq!(
+            pixel_at(&whitened.path, 5, 5),
+            Rgba([255, 255, 255, OPAQUE])
+        );
+        assert_eq!(pixel_at(&flipped.path, 5, 5), Rgba([55, 245, 245, OPAQUE]));
+        assert!(whitened.path.contains("_logo-white"));
+        assert!(flipped.path.contains("_logo-inverted"));
+    }
+
+    #[test]
+    fn a_flag_is_placed_like_the_logo_and_the_colour_shows_around_it() {
+        let (dir, logo) = fixture("logo.png", 4, 4, 0);
+        let (_bg_dir, flag) = fixture("flag.png", 20, 20, OPAQUE);
+        let mut spec = spec(40, 20, "#000000", FitMode::Contain);
         spec.background = Some(flag.as_path());
-        spec.blend = BlendMode::Multiply;
+        spec.background_fit = FitMode::Contain;
+        spec.background_placement.align_x = 0.0;
 
-        let out = render(&white_box, &spec, None, dir.path());
+        let out = render(&logo, &spec, None, dir.path());
 
-        assert_eq!(pixel_at(&out.path, 20, 10), RED);
-        assert!(out.path.ends_with("_multiply_bg-flag.png"));
+        assert_eq!(pixel_at(&out.path, 5, 10), RED);
+        assert_eq!(pixel_at(&out.path, 30, 10), BLACK);
+        assert!(out.path.contains("_bg-flag-contain-0-50-100"));
+    }
+
+    #[test]
+    fn a_flag_gets_its_own_file_for_each_position() {
+        let (dir, logo) = fixture("logo.png", 4, 4, 0);
+        let (_bg_dir, flag) = fixture("flag.png", 20, 20, OPAQUE);
+        let mut left = spec(40, 20, WHITE, FitMode::Contain);
+        left.background = Some(flag.as_path());
+        left.background_fit = FitMode::Contain;
+        left.background_placement.align_x = 0.0;
+        let mut right = spec(40, 20, WHITE, FitMode::Contain);
+        right.background = Some(flag.as_path());
+        right.background_fit = FitMode::Contain;
+        right.background_placement.align_x = 1.0;
+
+        let a = render(&logo, &left, None, dir.path());
+        let b = render(&logo, &right, None, dir.path());
+
+        assert_ne!(a.path, b.path);
+    }
+
+    #[test]
+    fn a_tall_texture_can_be_laid_flat_then_turned_back() {
+        let dir = tempdir().expect("dir");
+        let logo = dir.path().join("logo.png");
+        let mut art = RgbaImage::from_pixel(8, 4, RED);
+        for x in 0..2 {
+            for y in 0..4 {
+                art.put_pixel(x, y, BLACK);
+            }
+        }
+        art.save(&logo).expect("logo");
+        let mut turned = spec(4, 8, WHITE, FitMode::Stretch);
+        turned.turn = Turn::Cw;
+
+        let out = render(&logo, &turned, None, dir.path());
+
+        assert_eq!(image::image_dimensions(&out.path).expect("dims"), (4, 8));
+        assert_eq!(pixel_at(&out.path, 2, 0), BLACK);
+        assert_eq!(pixel_at(&out.path, 2, 7), RED);
+        assert_eq!(pixel_at(&out.path, 0, 0), BLACK);
+        assert!(out.path.contains("_turn-cw"));
+    }
+
+    #[test]
+    fn turning_the_other_way_puts_the_logo_on_the_other_end() {
+        let dir = tempdir().expect("dir");
+        let logo = dir.path().join("logo.png");
+        let mut art = RgbaImage::from_pixel(8, 4, RED);
+        for x in 0..2 {
+            for y in 0..4 {
+                art.put_pixel(x, y, BLACK);
+            }
+        }
+        art.save(&logo).expect("logo");
+        let mut turned = spec(4, 8, WHITE, FitMode::Stretch);
+        turned.turn = Turn::Ccw;
+
+        let out = render(&logo, &turned, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 2, 7), BLACK);
+        assert_eq!(pixel_at(&out.path, 2, 0), RED);
+        assert!(out.path.contains("_turn-ccw"));
+    }
+
+    #[test]
+    fn a_wide_texture_is_never_turned() {
+        let (dir, logo) = fixture("logo.png", 8, 4, OPAQUE);
+        let mut wide = spec(16, 8, WHITE, FitMode::Stretch);
+        wide.turn = Turn::Cw;
+
+        let out = render(&logo, &wide, None, dir.path());
+
+        assert_eq!(image::image_dimensions(&out.path).expect("dims"), (16, 8));
     }
 
     #[test]
@@ -494,6 +787,77 @@ mod tests {
         let b = render_banner_into(&banner, &left, None, out.path()).expect("b");
 
         assert_ne!(a.path, b.path);
+    }
+
+    #[test]
+    fn cloth_folds_darken_the_render_and_get_their_own_file() {
+        let (dir, banner) = fixture("a.png", 64, 64, OPAQUE);
+        let flat = spec(64, 64, WHITE, FitMode::Stretch);
+        let mut folded = spec(64, 64, WHITE, FitMode::Stretch);
+        folded.cloth = Some(1.0);
+        folded.folds_over_logo = true;
+
+        let plain = render(&banner, &flat, None, dir.path());
+        let creased = render(&banner, &folded, None, dir.path());
+
+        assert_ne!(plain.path, creased.path);
+        assert!(creased.path.contains("_cloth-satin-100"));
+        let darkest = (0..64)
+            .map(|x| pixel_at(&creased.path, x, 30).0[0])
+            .min()
+            .expect("pixel");
+        assert!(darkest < RED.0[0]);
+    }
+
+    #[test]
+    fn lines_are_a_separate_layer_with_their_own_file() {
+        let (dir, banner) = fixture("a.png", 64, 32, OPAQUE);
+        let plain = spec(64, 32, "#102050", FitMode::Contain);
+        let mut lined = spec(64, 32, "#102050", FitMode::Contain);
+        lined.lines = LineStyle::Streams;
+        lined.placement.scale = 0.2;
+
+        let flat = render(&banner, &plain, None, dir.path());
+        let with_lines = render(&banner, &lined, None, dir.path());
+
+        assert!(with_lines.path.contains("_lines-streams"));
+        assert_ne!(flat.path, with_lines.path);
+    }
+
+    #[test]
+    fn a_zoomed_or_stretched_cloth_gets_its_own_file() {
+        let (dir, banner) = fixture("a.png", 64, 32, OPAQUE);
+        let mut base = spec(64, 32, WHITE, FitMode::Stretch);
+        base.cloth = Some(0.5);
+        let mut zoomed = spec(64, 32, WHITE, FitMode::Stretch);
+        zoomed.cloth = Some(0.5);
+        zoomed.cloth_drape = Drape {
+            zoom: 2.0,
+            stretch: 0.5,
+        };
+
+        let plain = render(&banner, &base, None, dir.path());
+        let broad = render(&banner, &zoomed, None, dir.path());
+
+        assert!(broad.path.contains("-z200-s50"));
+        assert!(!plain.path.contains("-z"));
+        assert_ne!(plain.path, broad.path);
+    }
+
+    #[test]
+    fn the_logo_stays_flat_unless_the_folds_are_asked_to_cross_it() {
+        let (dir, banner) = fixture("a.png", 64, 64, OPAQUE);
+        let mut flat_logo = spec(64, 64, WHITE, FitMode::Stretch);
+        flat_logo.cloth = Some(1.0);
+        let mut folded_logo = spec(64, 64, WHITE, FitMode::Stretch);
+        folded_logo.cloth = Some(1.0);
+        folded_logo.folds_over_logo = true;
+
+        let flat = render(&banner, &flat_logo, None, dir.path());
+        let folded = render(&banner, &folded_logo, None, dir.path());
+
+        assert!((0..64).all(|x| pixel_at(&flat.path, x, 30) == RED));
+        assert!((0..64).any(|x| pixel_at(&folded.path, x, 30) != RED));
     }
 
     #[test]
@@ -666,5 +1030,55 @@ mod tests {
         let json = r#"{"source":"kn5","kn5Path":"/a.kn5","textureName":"t.dds"}"#;
         let stock: StockSource = serde_json::from_str(json).expect("stock");
         assert!(matches!(stock, StockSource::Kn5 { .. }));
+    }
+
+    #[test]
+    fn a_pattern_is_painted_over_the_colour_and_gets_its_own_file() {
+        let (dir, banner) = fixture("a.png", 8, 8, OPAQUE);
+        let mut plain = spec(32, 16, WHITE, FitMode::Contain);
+        plain.placement.scale = 0.1;
+        let mut striped = spec(32, 16, WHITE, FitMode::Contain);
+        striped.placement.scale = 0.1;
+        striped.pattern = Pattern::Stripes;
+        striped.pattern_color = "#000000";
+        striped.pattern_cells = 8;
+
+        let flat = render(&banner, &plain, None, dir.path());
+        let out = render(&banner, &striped, None, dir.path());
+
+        assert_ne!(flat.path, out.path);
+        assert!(out.path.contains("_pat-stripes-000000-8"));
+        assert_eq!(pixel_at(&out.path, 0, 0), Rgba([255, 255, 255, OPAQUE]));
+        assert_eq!(pixel_at(&out.path, 5, 0), BLACK);
+    }
+
+    #[test]
+    fn a_flag_that_does_not_cover_the_texture_leaves_the_pattern_showing() {
+        let (dir, logo) = fixture("logo.png", 4, 4, 0);
+        let (_bg_dir, flag) = fixture("flag.png", 10, 10, OPAQUE);
+        let mut spec = spec(40, 10, WHITE, FitMode::Contain);
+        spec.pattern = Pattern::Stripes;
+        spec.pattern_color = "#000000";
+        spec.pattern_cells = 4;
+        spec.background = Some(flag.as_path());
+        spec.background_fit = FitMode::Contain;
+        spec.background_placement.align_x = 0.0;
+
+        let out = render(&logo, &spec, None, dir.path());
+
+        assert_eq!(pixel_at(&out.path, 5, 5), RED);
+        assert_eq!(pixel_at(&out.path, 15, 5), BLACK);
+    }
+
+    #[test]
+    fn rejects_a_malformed_pattern_colour() {
+        let (dir, banner) = fixture("logo.png", 4, 4, OPAQUE);
+        let mut spec = spec(4, 4, WHITE, FitMode::Stretch);
+        spec.pattern = Pattern::Stripes;
+        spec.pattern_color = "red";
+
+        let result = render_banner_into(&banner, &spec, None, &dir.path().join("out"));
+
+        assert!(matches!(result, Err(BannerError::InvalidColor(_))));
     }
 }

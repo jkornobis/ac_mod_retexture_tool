@@ -106,7 +106,7 @@ describe('useBannerPreview', () => {
     expect(vi.mocked(renderBanner).mock.calls[1][0].fit).toBe('cover')
   })
 
-  it('shows the error and drops the old preview when rendering fails', async () => {
+  it('shows the error, keeps the last good picture and stops it being applied when rendering fails', async () => {
     const { preview } = setup()
     preview.selected.value = banner
     await flush()
@@ -116,12 +116,12 @@ describe('useBannerPreview', () => {
     await flush()
 
     expect(preview.error.value).toBe('render failed')
-    expect(preview.previewUrl.value).toBeUndefined()
+    expect(preview.previewUrl.value).toBe('data:/out/a.png')
     expect(preview.rendered.value).toBeUndefined()
     expect(preview.isRendering.value).toBe(false)
   })
 
-  it('ignores a slow render that was overtaken by a newer one', async () => {
+  it('runs one render at a time and shows only the newest options', async () => {
     const { preview } = setup()
     let finishSlow!: (v: { path: string; width: number; height: number }) => void
     vi.mocked(renderBanner)
@@ -136,12 +136,29 @@ describe('useBannerPreview', () => {
     preview.selected.value = banner
     await nextTick()
     preview.selected.value = { ...banner, id: 'b' }
+    preview.selected.value = { ...banner, id: 'c' }
     await flush()
+    expect(renderBanner).toHaveBeenCalledTimes(1)
+    expect(preview.isRendering.value).toBe(true)
+
     finishSlow({ path: '/out/slow.png', width: 8, height: 2 })
     await flush()
 
+    expect(renderBanner).toHaveBeenCalledTimes(2)
     expect(preview.rendered.value?.path).toBe('/out/fast.png')
-    expect(vi.mocked(previewReplacementImage)).toHaveBeenCalledWith('/out/fast.png')
+    expect(vi.mocked(previewReplacementImage)).not.toHaveBeenCalledWith('/out/slow.png')
+    expect(preview.isRendering.value).toBe(false)
+  })
+
+  it('says a missing flag file is missing, in plain words', async () => {
+    const { preview, library } = setup()
+    await library.updateSettings({ backgroundPath: '/gone/flag.png' })
+    vi.mocked(renderBanner).mockRejectedValueOnce('banner image could not be processed: introuvable')
+
+    preview.selected.value = banner
+    await flush()
+
+    expect(preview.error.value).toContain('flag or image could not be found')
   })
 
   it('forgets the pick when the texture changes', async () => {

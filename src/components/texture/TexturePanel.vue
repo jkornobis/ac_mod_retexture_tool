@@ -208,6 +208,11 @@ function handlePickBanner(id: string) {
   bannerPickerOpen.value = true
 }
 
+function handleOpenBanners() {
+  const first = textures.value.find((t) => selected.value.has(t.id))
+  if (first) handlePickBanner(first.id)
+}
+
 async function handleOpenDetail(id: string) {
   const texture = textures.value.find((t) => t.id === id)
   if (texture) await openTexturePreviewWindow(texture, props.mod.path)
@@ -247,6 +252,7 @@ defineExpose({
   bannerPickerOpen,
   bannerPickerTextures,
   handlePickBanner,
+  handleOpenBanners,
   handleOpenDetail,
   extractDialogOpen,
   importDialogOpen,
@@ -299,6 +305,7 @@ defineExpose({
       @select-all="handleSelectAll"
       @deselect-all="handleDeselectAll"
       @extract="extractDialogOpen = true"
+      @open-banners="handleOpenBanners"
     />
 
     <!-- Texture grid -->

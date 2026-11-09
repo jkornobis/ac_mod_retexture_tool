@@ -29,13 +29,13 @@ describe('BannerBackgroundControls', () => {
   })
 
   it('keeps the chosen image and shows its name', async () => {
-    vi.mocked(open).mockResolvedValue('C:\flags\japan.png')
+    vi.mocked(open).mockResolvedValue('C:\flagsjapan.png')
     const wrapper = mount(BannerBackgroundControls)
 
     await wrapper.get('button').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('japan.png'))
 
-    expect(useBannerLibrary().settings.value.backgroundPath).toBe('C:\flags\japan.png')
+    expect(useBannerLibrary().settings.value.backgroundPath).toBe('C:\flagsjapan.png')
   })
 
   it('changes nothing when the dialog is cancelled', async () => {

@@ -1,42 +1,120 @@
 <script setup lang="ts">
-import { Loader2Icon } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
-import type { Texture } from '@/types/index'
+import { Loader2Icon, MaximizeIcon, MinimizeIcon } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import type { Texture, Turn } from '@/types/index'
+import BannerCompare from './BannerCompare.vue'
 
-defineProps<{
+const props = defineProps<{
   texture: Texture
   previewUrl?: string
   isRendering: boolean
   error?: string
-  canApply: boolean
-  applyLabel?: string
+  /** How a tall texture is turned; it is shown lying flat while it is. */
+  turn?: Turn
 }>()
 
-const emit = defineEmits<{
-  apply: []
-}>()
+const DEFAULT_SPLIT = 60
 
-defineExpose({ Loader2Icon, Button, emit })
+const split = ref(DEFAULT_SPLIT)
+const actual = ref(false)
+
+// A picture that is being redrawn, or whose redraw failed, is not what the options now say.
+const isOutOfDate = computed(() => props.isRendering || props.error !== undefined)
+// A turned flag is judged lying flat, but it sits upright in the game; show that too.
+const isUpright = computed(
+  () => props.turn !== undefined && props.turn !== 'none' && props.texture.height > props.texture.width,
+)
+const uprightPictures = computed(() =>
+  [
+    { label: 'New', alt: `New ${props.texture.name} upright`, src: props.previewUrl },
+    { label: 'Current', alt: `Current ${props.texture.name} upright`, src: props.texture.previewUrl },
+  ].filter((picture) => picture.src),
+)
+const canCompare = computed(() => Boolean(props.previewUrl && props.texture.previewUrl))
+
+defineExpose({
+  Loader2Icon,
+  MaximizeIcon,
+  MinimizeIcon,
+  BannerCompare,
+  split,
+  actual,
+  isOutOfDate,
+  isUpright,
+  uprightPictures,
+  canCompare,
+})
 </script>
 
 <template>
   <div class="space-y-2">
-    <div class="grid grid-cols-2 gap-2">
-      <figure class="space-y-1">
-        <div class="h-24 flex items-center justify-center bg-checkerboard rounded border overflow-hidden">
-          <img v-if="texture.previewUrl" :src="texture.previewUrl" :alt="`Current ${texture.name}`" class="max-w-full max-h-full object-contain" />
-        </div>
-        <figcaption class="text-[10px] text-muted-foreground">Current</figcaption>
-      </figure>
-      <figure class="space-y-1">
-        <div class="relative h-24 flex items-center justify-center bg-checkerboard rounded border overflow-hidden">
-          <img v-if="previewUrl" :src="previewUrl" :alt="`New ${texture.name}`" class="max-w-full max-h-full object-contain" />
-          <Loader2Icon v-if="isRendering" :size="18" class="absolute animate-spin" />
-        </div>
-        <figcaption class="text-[10px] text-muted-foreground">New, at {{ texture.width }}×{{ texture.height }}</figcaption>
-      </figure>
-    </div>
-    <p v-if="error" class="text-xs text-red-600">{{ error }}</p>
-    <Button size="sm" :disabled="!canApply" @click="emit('apply')">{{ applyLabel ?? 'Use this banner' }}</Button>
+    <figure class="space-y-1">
+      <BannerCompare
+        :new-src="previewUrl"
+        :new-alt="`New ${texture.name}`"
+        :current-src="texture.previewUrl"
+        :current-alt="`Current ${texture.name}`"
+        :turn="turn ?? 'none'"
+        :width="texture.width"
+        :height="texture.height"
+        :split="split"
+        :actual="actual"
+        :dimmed="isOutOfDate && Boolean(previewUrl)"
+      >
+        <span
+          v-if="isRendering"
+          class="absolute top-2 right-2 flex items-center gap-1 rounded bg-background/80 px-2 py-0.5 text-[11px]"
+          role="status"
+        >
+          <Loader2Icon :size="12" class="animate-spin" />
+          Updating
+        </span>
+      </BannerCompare>
+      <figcaption class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+        <span>New, at {{ texture.width }}×{{ texture.height }}</span>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 hover:border-primary"
+          :aria-pressed="actual"
+          title="Show the real pixels, and drag to look around"
+          @click="actual = !actual"
+        >
+          <component :is="actual ? MinimizeIcon : MaximizeIcon" :size="11" />
+          {{ actual ? 'Fit to window' : 'Real pixels (1:1)' }}
+        </button>
+      </figcaption>
+    </figure>
+    <label v-if="canCompare" class="flex items-center gap-2 text-[11px] text-muted-foreground">
+      <span>New</span>
+      <input
+        v-model.number="split"
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        class="flex-1"
+        aria-label="Compare the new banner with the current one"
+        :aria-valuetext="`${split}% new, ${100 - split}% current`"
+      />
+      <span>Current</span>
+    </label>
+    <section v-if="isUpright && uprightPictures.length" class="space-y-1" aria-label="Upright, as it sits in the game">
+      <p class="text-[10px] text-muted-foreground">Upright, as it sits in the game</p>
+      <div class="flex justify-center gap-4">
+        <figure v-for="picture in uprightPictures" :key="picture.label" class="space-y-1">
+          <div
+            class="bg-checkerboard rounded border overflow-hidden h-[min(28vh,280px)]"
+            :style="{ aspectRatio: `${texture.width} / ${texture.height}`, opacity: isOutOfDate && picture.label === 'New' ? 0.55 : 1 }"
+          >
+            <img :src="picture.src" :alt="picture.alt" class="block w-full h-full object-fill" draggable="false" />
+          </div>
+          <figcaption class="text-center text-[10px] text-muted-foreground">{{ picture.label }}</figcaption>
+        </figure>
+      </div>
+    </section>
+    <p v-if="error" class="text-xs text-red-600" role="alert">
+      {{ error }}
+      <span v-if="previewUrl" class="text-muted-foreground">The picture above is the last one that worked.</span>
+    </p>
   </div>
 </template>

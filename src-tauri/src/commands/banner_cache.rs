@@ -7,6 +7,7 @@ const OUTPUT_SUBDIR: &str = "banners";
 const PREVIEW_DIR: &str = "previews";
 const APPLIED_DIR: &str = "applied";
 const FLAGS_DIR: &str = "flags";
+const LIBRARY_DIR: &str = "library";
 
 fn root() -> Result<PathBuf, BannerError> {
     dirs::data_local_dir()
@@ -22,6 +23,11 @@ pub fn previews_dir() -> Result<PathBuf, BannerError> {
 /// Built-in flag backgrounds, written once and kept.
 pub fn flags_dir() -> Result<PathBuf, BannerError> {
     Ok(root()?.join(FLAGS_DIR))
+}
+
+/// Where saved banners go when the user has not chosen a library folder of their own.
+fn default_library_dir() -> Result<PathBuf, BannerError> {
+    Ok(root()?.join(LIBRARY_DIR))
 }
 
 /// Renders a user has applied. Queued replacements point here, so these must outlive previews.
@@ -71,6 +77,31 @@ pub fn keep_banner_render(path: String) -> Result<String, String> {
     Ok(kept.to_string_lossy().into_owned())
 }
 
+#[derive(Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedBanner {
+    pub path: String,
+    pub folder: String,
+}
+
+/// Saves a finished render into the library folder (the default one when none is given), so it
+/// shows up in the picker next time.
+#[tauri::command]
+pub fn save_banner_to_library(path: String, folder: Option<String>) -> Result<SavedBanner, String> {
+    let library = match folder {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None => default_library_dir(),
+    }
+    .map_err(|e| e.to_string())?;
+    let saved = previews_dir()
+        .and_then(|previews| keep_render(Path::new(&path), &previews, &library))
+        .map_err(|e| e.to_string())?;
+    Ok(SavedBanner {
+        path: saved.to_string_lossy().into_owned(),
+        folder: library.to_string_lossy().into_owned(),
+    })
+}
+
 #[tauri::command]
 pub fn clear_banner_previews() -> Result<(), String> {
     previews_dir()
@@ -82,6 +113,14 @@ pub fn clear_banner_previews() -> Result<(), String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn saving_something_that_is_not_a_preview_is_refused() {
+        let result =
+            save_banner_to_library("/definitely/not/here.png".into(), Some("/tmp/x".into()));
+
+        assert!(result.is_err());
+    }
 
     #[test]
     fn keep_copies_a_preview_into_the_applied_folder() {
