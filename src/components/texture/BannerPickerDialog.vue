@@ -8,6 +8,8 @@ import BannerFolderBar from '@/components/texture/BannerFolderBar.vue'
 import BannerGrid from '@/components/texture/BannerGrid.vue'
 import BannerLayerPlacement from '@/components/texture/BannerLayerPlacement.vue'
 import BannerLogoColourControls from '@/components/texture/BannerLogoColourControls.vue'
+import BannerLogoStrip from '@/components/texture/BannerLogoStrip.vue'
+import BannerLogoDirection from '@/components/texture/BannerLogoDirection.vue'
 import BannerLooks from '@/components/texture/BannerLooks.vue'
 import BannerOptionsControls from '@/components/texture/BannerOptionsControls.vue'
 import BannerPreview from '@/components/texture/BannerPreview.vue'
@@ -21,12 +23,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useBannerLibrary } from '@/composables/useBannerLibrary'
+import { resetBannerHistory, useBannerLibrary } from '@/composables/useBannerLibrary'
 import { useBannerLooks } from '@/composables/useBannerLooks'
 import { useBannerPreview } from '@/composables/useBannerPreview'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
 import { STEP_KEYS, type StepName } from '@/lib/bannerLooks'
-import type { BannerSettings, MatchedTexture, Texture } from '@/types/index'
+import type { BannerEntry, BannerSettings, MatchedTexture, Texture } from '@/types/index'
 
 const props = defineProps<{
   isOpen: boolean
@@ -43,6 +45,10 @@ const {
   folder,
   settings,
   updateSettings,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
   banners,
   thumbnails,
   isLoading,
@@ -127,6 +133,23 @@ function resetStep(step: StepName) {
   updateSettings(fresh).catch((err) => console.error('Failed to save banner settings:', err))
 }
 
+function pickLogo(banner: BannerEntry) {
+  selected.value = banner
+  updateSettings({ lastLogoId: banner.id }).catch((err) =>
+    console.error('Failed to save banner settings:', err),
+  )
+}
+
+// Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) step back and forward through the options.
+function handleKeydown(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey)) return
+  const key = e.key.toLowerCase()
+  if (key === 'z' && !e.shiftKey) undo()
+  else if ((key === 'z' && e.shiftKey) || key === 'y') redo()
+  else return
+  e.preventDefault()
+}
+
 function toggleStep(step: StepName) {
   openStep.value = openStep.value === step ? undefined : step
 }
@@ -135,7 +158,9 @@ function toggleStep(step: StepName) {
 watch(
   [open, ranked],
   () => {
-    if (open.value && !selected.value && ranked.value.length > 0) selected.value = ranked.value[0]
+    if (!open.value || selected.value || ranked.value.length === 0) return
+    // The logo used last comes first, so a set of flags can be dressed with one logo.
+    selected.value = ranked.value.find((b) => b.id === settings.value.lastLogoId) ?? ranked.value[0]
   },
   { immediate: true },
 )
@@ -179,6 +204,7 @@ async function handleSave() {
 watch(open, (val) => {
   if (val) {
     savedNotice.value = undefined
+    resetBannerHistory()
     loadLooks().catch((err) => console.error('Failed to load saved looks:', err))
     restore().catch((err) => console.error('Failed to restore banner library:', err))
     return
@@ -190,6 +216,8 @@ watch(open, (val) => {
 defineExpose({
   BannerLayerPlacement,
   BannerLogoColourControls,
+  BannerLogoDirection,
+  BannerLogoStrip,
   BannerLooks,
   BannerOptionsControls,
   BannerBackgroundControls,
@@ -237,6 +265,12 @@ defineExpose({
   isTall,
   effectiveTurn,
   toggleStep,
+  pickLogo,
+  handleKeydown,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
   isChanged,
   resetStep,
 })
@@ -244,7 +278,7 @@ defineExpose({
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="banner-dialog sm:max-w-4xl h-[92vh] flex flex-col gap-3 overflow-hidden">
+    <DialogContent class="banner-dialog sm:max-w-4xl h-[92vh] flex flex-col gap-3 overflow-hidden" @keydown="handleKeydown">
       <DialogHeader>
         <DialogTitle>
           {{ targetCount > 1 ? `Banner for ${targetCount} textures` : `Banner${texture ? ` for ${texture.name}` : ''}` }}
@@ -271,7 +305,7 @@ defineExpose({
             @toggle="toggleStep('background')"
             @reset="resetStep('background')"
           >
-            <p>The colour or pattern at the very back.</p>
+            <p>Sets the colour or pattern behind everything.</p>
             <BannerThemeControls />
           </BannerStep>
 
@@ -283,7 +317,7 @@ defineExpose({
             @toggle="toggleStep('flag')"
             @reset="resetStep('flag')"
           >
-            <p>A flag or picture laid over the background. Place it like any other layer.</p>
+            <p>Lay a flag or picture over the background, then place it.</p>
             <BannerBackgroundControls />
             <BannerLayerPlacement v-if="settings.backgroundPath" layer="flag" />
           </BannerStep>
@@ -296,7 +330,7 @@ defineExpose({
             @toggle="toggleStep('logo')"
             @reset="resetStep('logo')"
           >
-            <p>Pick the logo to place on the banner. The closest shapes come first.</p>
+            <p>Pick your logo. Shapes closest to this texture come first.</p>
             <BannerFolderBar
               :folder="folder"
               :banner-count="banners.length"
@@ -311,10 +345,11 @@ defineExpose({
               :selected-id="selected?.id"
               :texture="texture"
               :fit="settings.fit"
-              @select="selected = $event"
+              @select="pickLogo($event)"
             />
             <div class="border-t pt-2 space-y-2">
               <BannerLogoColourControls />
+              <BannerLogoDirection />
               <BannerLayerPlacement layer="logo" />
             </div>
           </BannerStep>
@@ -327,7 +362,7 @@ defineExpose({
             @toggle="toggleStep('cloth')"
             @reset="resetStep('cloth')"
           >
-            <p>Shading over the layers that makes the banner look like cloth.</p>
+            <p>Soft shading over everything, so the banner looks like cloth.</p>
             <BannerClothControls />
           </BannerStep>
 
@@ -352,6 +387,16 @@ defineExpose({
             :turn="effectiveTurn"
           />
           <p v-else class="text-xs text-muted-foreground">Add a logo folder to see your banner here.</p>
+          <BannerLogoStrip
+            v-if="texture && selected"
+            class="mt-2"
+            :banners="ranked"
+            :thumbnails="thumbnails"
+            :selected-id="selected.id"
+            :texture="texture"
+            :fit="settings.fit"
+            @select="pickLogo($event)"
+          />
         </div>
 
       </div>
@@ -360,9 +405,13 @@ defineExpose({
         :can-apply="canApply"
         :apply-label="targetCount > 1 ? `Use on ${targetCount} textures` : undefined"
         :notice="savedNotice"
+        :can-undo="canUndo"
+        :can-redo="canRedo"
         @apply="handleApply"
         @save="handleSave"
         @library="openStep = 'logo'"
+        @undo="undo"
+        @redo="redo"
         @cancel="open = false"
       />
     </DialogContent>

@@ -365,6 +365,66 @@ mod tests {
         assert!(spread(180, 256) > spread(0, 76));
     }
 
+    /// Mean brightness over an 8 by 4 grid: a coarse picture of the whole drape.
+    fn signature(canvas: &RgbaImage) -> Vec<u8> {
+        let (cols, rows) = (8u32, 4u32);
+        let (cw, ch) = (canvas.width() / cols, canvas.height() / rows);
+        let mut out = Vec::new();
+        for r in 0..rows {
+            for c in 0..cols {
+                let mut sum = 0u32;
+                for y in 0..ch {
+                    for x in 0..cw {
+                        sum += u32::from(canvas.get_pixel(c * cw + x, r * ch + y).0[0]);
+                    }
+                }
+                out.push((sum / (cw * ch)) as u8);
+            }
+        }
+        out
+    }
+
+    /// Reference drapes: if tuning a style changes how the cloth looks, this fails, so the change
+    /// is a decision and not an accident. Update the numbers when the change is meant.
+    #[test]
+    fn each_style_still_drapes_the_way_it_was_approved() {
+        const TOLERANCE: u8 = 4;
+        let approved: [(ClothStyle, [u8; 32]); 3] = [
+            (
+                ClothStyle::Satin,
+                [
+                    200, 208, 206, 199, 214, 227, 180, 195, 200, 208, 199, 201, 201, 173, 209, 213,
+                    218, 209, 200, 202, 203, 217, 234, 207, 213, 193, 209, 225, 224, 220, 192, 204,
+                ],
+            ),
+            (
+                ClothStyle::Flutter,
+                [
+                    202, 191, 220, 201, 182, 216, 212, 178, 201, 192, 218, 203, 178, 226, 202, 171,
+                    201, 189, 222, 195, 189, 227, 174, 219, 196, 204, 210, 178, 229, 199, 173, 236,
+                ],
+            ),
+            (
+                ClothStyle::Diagonal,
+                [
+                    138, 154, 184, 109, 157, 197, 172, 169, 154, 184, 112, 153, 196, 176, 165, 176,
+                    182, 117, 148, 196, 178, 162, 174, 137, 123, 143, 196, 179, 163, 171, 137, 148,
+                ],
+            ),
+        ];
+
+        for (style, expected) in approved {
+            let mut canvas = white(128, 64);
+            shade(&mut canvas, style, 0.5, Drape::default());
+            for (i, (got, want)) in signature(&canvas).iter().zip(expected).enumerate() {
+                assert!(
+                    got.abs_diff(want) <= TOLERANCE,
+                    "{style:?} cell {i}: {got} against the approved {want}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_style_has_a_label() {
         let labels =

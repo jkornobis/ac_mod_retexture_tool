@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { stretchPercent } from '@/lib/bannerFit'
 import {
   DEFAULT_BANNER_SETTINGS,
@@ -30,6 +30,9 @@ export interface RankedBanner {
 }
 
 const PERCENT = 100
+/** Changes to the same settings within this time count as one step of undo, like a slider drag. */
+const COALESCE_MS = 800
+const MAX_HISTORY = 60
 
 const folder = ref<string | undefined>(undefined)
 const settings = ref<BannerSettings>({ ...DEFAULT_BANNER_SETTINGS })
@@ -37,6 +40,15 @@ const banners = ref<BannerEntry[]>([])
 const thumbnails = ref<Record<string, string>>({})
 const isLoading = ref(false)
 const loadError = ref<string | undefined>(undefined)
+const undoStack = ref<BannerSettings[]>([])
+const redoStack = ref<BannerSettings[]>([])
+let lastChange = { keys: '', at: 0 }
+
+export function resetBannerHistory() {
+  undoStack.value = []
+  redoStack.value = []
+  lastChange = { keys: '', at: 0 }
+}
 
 async function loadThumbnails(entries: BannerEntry[]) {
   await Promise.all(
@@ -91,9 +103,40 @@ export function useBannerLibrary() {
   }
 
   async function updateSettings(change: Partial<BannerSettings>) {
+    const keys = Object.keys(change).sort().join(',')
+    const now = Date.now()
+    const sameDrag = keys === lastChange.keys && now - lastChange.at < COALESCE_MS
+    if (!sameDrag) {
+      undoStack.value = [...undoStack.value, settings.value].slice(-MAX_HISTORY)
+      redoStack.value = []
+    }
+    lastChange = { keys, at: now }
     settings.value = { ...settings.value, ...change }
     await saveBannerSettings(settings.value)
   }
+
+  async function undo() {
+    const previous = undoStack.value[undoStack.value.length - 1]
+    if (!previous) return
+    undoStack.value = undoStack.value.slice(0, -1)
+    redoStack.value = [...redoStack.value, settings.value]
+    lastChange = { keys: '', at: 0 }
+    settings.value = previous
+    await saveBannerSettings(settings.value)
+  }
+
+  async function redo() {
+    const next = redoStack.value[redoStack.value.length - 1]
+    if (!next) return
+    redoStack.value = redoStack.value.slice(0, -1)
+    undoStack.value = [...undoStack.value, settings.value]
+    lastChange = { keys: '', at: 0 }
+    settings.value = next
+    await saveBannerSettings(settings.value)
+  }
+
+  const canUndo = computed(() => undoStack.value.length > 0)
+  const canRedo = computed(() => redoStack.value.length > 0)
 
   function rankedFor(texture: Texture): RankedBanner[] {
     return banners.value
@@ -110,6 +153,7 @@ export function useBannerLibrary() {
       backdrop: settings.value.backdrop,
       fit: settings.value.fit,
       logoColor: settings.value.logoColor,
+      logoTurn: settings.value.logoTurn ?? 'auto',
       turn: settings.value.turn,
       clothWindy: settings.value.clothOn ? settings.value.clothWindy / PERCENT : undefined,
       clothStyle: settings.value.clothStyle,
@@ -195,6 +239,10 @@ export function useBannerLibrary() {
     restore,
     chooseFolder,
     updateSettings,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
     rankedFor,
     render,
     matchFor,
@@ -212,4 +260,5 @@ export function resetBannerLibrary() {
   thumbnails.value = {}
   isLoading.value = false
   loadError.value = undefined
+  resetBannerHistory()
 }

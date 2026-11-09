@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Loader2Icon, MaximizeIcon, MinimizeIcon } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { Texture, Turn } from '@/types/index'
 import BannerCompare from './BannerCompare.vue'
 
@@ -16,7 +16,13 @@ const props = defineProps<{
 const DEFAULT_SPLIT = 60
 
 const split = ref(DEFAULT_SPLIT)
+const toggle = ref<HTMLButtonElement | null>(null)
 const actual = ref(false)
+
+function leaveActual() {
+  actual.value = false
+  nextTick(() => toggle.value?.focus())
+}
 
 // A picture that is being redrawn, or whose redraw failed, is not what the options now say.
 const isOutOfDate = computed(() => props.isRendering || props.error !== undefined)
@@ -39,6 +45,8 @@ defineExpose({
   BannerCompare,
   split,
   actual,
+  toggle,
+  leaveActual,
   isOutOfDate,
   isUpright,
   uprightPictures,
@@ -60,6 +68,7 @@ defineExpose({
         :split="split"
         :actual="actual"
         :dimmed="isOutOfDate && Boolean(previewUrl)"
+        @exit="leaveActual"
       >
         <span
           v-if="isRendering"
@@ -73,6 +82,7 @@ defineExpose({
       <figcaption class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
         <span>New, at {{ texture.width }}×{{ texture.height }}</span>
         <button
+          ref="toggle"
           type="button"
           class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 hover:border-primary"
           :aria-pressed="actual"

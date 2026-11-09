@@ -20,6 +20,7 @@ vi.mock('@/lib/bannerLibraryStore', () => ({
     flagAlignY: 0.5,
     flagScalePercent: 100,
     logoColor: 'original',
+    logoTurn: 'auto',
     turn: 'cw',
     pattern: 'stripes',
     patternColor: '#000000',
@@ -69,6 +70,7 @@ const DEFAULTS = {
   flagAlignY: 0.5,
   flagScalePercent: 100,
   logoColor: 'original',
+    logoTurn: 'auto',
   turn: 'cw',
   pattern: 'stripes',
   patternColor: '#000000',
@@ -246,6 +248,7 @@ describe('useBannerLibrary render', () => {
       backdrop: '#000000',
       fit: 'contain',
       logoColor: 'original',
+    logoTurn: 'auto',
       turn: 'cw',
       backgroundFit: 'cover',
       backgroundPlacement: { alignX: 0.5, alignY: 0.5, scale: 1 },
@@ -364,5 +367,48 @@ describe('useBannerLibrary applying to several textures', () => {
 
     expect(clearBannerPreviews).toHaveBeenCalled()
     expect(warn).toHaveBeenCalled()
+  })
+})
+
+describe('useBannerLibrary history', () => {
+  it('steps back and forward through changes, one step per drag', async () => {
+    const { settings, updateSettings, undo, redo, canUndo, canRedo } = useBannerLibrary()
+    expect(canUndo.value).toBe(false)
+
+    await updateSettings({ clothWindy: 20 })
+    await updateSettings({ clothWindy: 30 })
+    await updateSettings({ clothWindy: 70 })
+    await updateSettings({ backdrop: '#123456' })
+
+    await undo()
+    expect(settings.value.backdrop).not.toBe('#123456')
+    expect(settings.value.clothWindy).toBe(70)
+    await undo()
+    expect(settings.value.clothWindy).not.toBe(20)
+    expect(canRedo.value).toBe(true)
+
+    await redo()
+    expect(settings.value.clothWindy).toBe(70)
+  })
+
+  it('forgets what can be redone once something new is changed', async () => {
+    const { updateSettings, undo, canRedo } = useBannerLibrary()
+    await updateSettings({ backdrop: '#111111' })
+    await undo()
+    expect(canRedo.value).toBe(true)
+
+    await updateSettings({ backdrop: '#222222' })
+
+    expect(canRedo.value).toBe(false)
+  })
+
+  it('does nothing when there is nothing to undo or redo', async () => {
+    const { settings, undo, redo } = useBannerLibrary()
+    const before = settings.value
+
+    await undo()
+    await redo()
+
+    expect(settings.value).toBe(before)
   })
 })

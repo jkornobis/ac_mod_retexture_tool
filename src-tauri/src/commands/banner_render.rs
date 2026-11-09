@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-use crate::commands::banner_cache::previews_dir;
+use crate::commands::banner_cache::{previews_dir, prune_dir, PREVIEWS_KEPT};
 use crate::commands::banner_cloth::{shade, ClothStyle, Drape};
 use crate::commands::banner_library::BannerError;
 use crate::commands::banner_lines::{emboss, LineStyle};
@@ -52,6 +52,30 @@ pub enum Turn {
     Cw,
     /// Lay it flat, then turn the result a quarter counter-clockwise.
     Ccw,
+}
+
+/// Which way up the logo goes when the texture is laid flat to be worked on.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LogoTurn {
+    /// A portrait logo ends up upright after the texture is turned back; a landscape one reads
+    /// along the flag.
+    #[default]
+    Auto,
+    /// Leave the logo as it is on the flat picture.
+    Off,
+    /// Turn the logo a quarter clockwise, whatever its shape.
+    Rotate,
+}
+
+impl LogoTurn {
+    fn label(self) -> &'static str {
+        match self {
+            LogoTurn::Auto => "auto",
+            LogoTurn::Off => "off",
+            LogoTurn::Rotate => "rotate",
+        }
+    }
 }
 
 impl Turn {
@@ -129,6 +153,7 @@ pub struct RenderSpec<'a> {
     pub fit: FitMode,
     pub placement: Placement,
     pub logo_color: LogoColor,
+    pub logo_turn: LogoTurn,
     pub turn: Turn,
     /// How windy the cloth folds are, 0 to 1; `None` leaves the banner flat.
     pub cloth: Option<f64>,
@@ -177,6 +202,24 @@ impl RenderSpec<'_> {
         match self.logo_color {
             LogoColor::Original => String::new(),
             color => format!("_logo-{}", color.label()),
+        }
+    }
+
+    fn logo_turn_suffix(&self) -> String {
+        match self.logo_turn {
+            LogoTurn::Auto => String::new(),
+            turn => format!("_logoturn-{}", turn.label()),
+        }
+    }
+
+    /// Turns the logo so it ends up the right way up once a turned texture is turned back.
+    fn orient(&self, art: RgbaImage) -> RgbaImage {
+        let portrait = art.height() > art.width();
+        match (self.logo_turn, self.turn, self.is_turned()) {
+            (LogoTurn::Rotate, _, _) => imageops::rotate90(&art),
+            (LogoTurn::Auto, Turn::Cw, true) if portrait => imageops::rotate270(&art),
+            (LogoTurn::Auto, Turn::Ccw, true) if portrait => imageops::rotate90(&art),
+            _ => art,
         }
     }
 
@@ -346,6 +389,7 @@ pub fn render_banner_into(
     }
     let mut art = image::open(banner)?.to_rgba8();
     tint(&mut art, spec.logo_color);
+    let art = spec.orient(art);
     let work = spec.work_size();
     let (placed, dx, dy) = place(&art, work, spec.fit, spec.placement);
     let mut canvas = RgbaImage::from_pixel(work.0, work.1, backdrop);
@@ -387,7 +431,7 @@ pub fn render_banner_into(
         .file_stem()
         .map_or_else(|| "banner".into(), |s| s.to_string_lossy());
     let name = format!(
-        "{stem}__{}_{}x{}_{}_{}{}{}{}{}{}{}{}.png",
+        "{stem}__{}_{}x{}_{}_{}{}{}{}{}{}{}{}{}.png",
         safe_name(spec.texture_name),
         spec.width,
         spec.height,
@@ -395,6 +439,7 @@ pub fn render_banner_into(
         spec.fit.label(),
         spec.placement_suffix(),
         spec.logo_color_suffix(),
+        spec.logo_turn_suffix(),
         spec.turn_suffix(),
         spec.cloth_suffix(),
         spec.lines_suffix(),
@@ -439,6 +484,7 @@ pub fn render_banner(
     fit: FitMode,
     placement: Placement,
     logo_color: LogoColor,
+    logo_turn: LogoTurn,
     turn: Turn,
     cloth_windy: Option<f64>,
     cloth_style: ClothStyle,
@@ -467,6 +513,7 @@ pub fn render_banner(
         fit,
         placement,
         logo_color,
+        logo_turn,
         turn,
         cloth: cloth_windy,
         cloth_style,
@@ -486,13 +533,16 @@ pub fn render_banner(
         background_placement,
         texture_name: &texture_name,
     };
-    render_banner_into(
+    let rendered = render_banner_into(
         Path::new(&banner_path),
         &spec,
         stock_image.as_ref(),
         &out_dir,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // Housekeeping must never fail a render that worked.
+    let _ = prune_dir(&out_dir, PREVIEWS_KEPT, Path::new(&rendered.path));
+    Ok(rendered)
 }
 
 #[cfg(test)]
@@ -512,6 +562,7 @@ mod tests {
             fit,
             placement: Placement::default(),
             logo_color: LogoColor::Original,
+            logo_turn: LogoTurn::Auto,
             turn: Turn::None,
             cloth: None,
             cloth_style: ClothStyle::Satin,
@@ -701,6 +752,62 @@ mod tests {
         assert_eq!(pixel_at(&out.path, 2, 7), RED);
         assert_eq!(pixel_at(&out.path, 0, 0), BLACK);
         assert!(out.path.contains("_turn-cw"));
+    }
+
+    fn tall_logo(dir: &Path) -> PathBuf {
+        let logo = dir.join("tall.png");
+        RgbaImage::from_pixel(4, 16, RED).save(&logo).expect("logo");
+        logo
+    }
+
+    fn red_extent(path: &str) -> (u32, u32) {
+        let image = image::open(path).expect("image").to_rgba8();
+        let red: Vec<(u32, u32)> = image
+            .enumerate_pixels()
+            .filter(|(_, _, p)| p.0[0] > 150 && p.0[1] < 60)
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        let span = |pick: fn(&(u32, u32)) -> u32| {
+            let values: Vec<u32> = red.iter().map(pick).collect();
+            values.iter().max().copied().unwrap_or(0) - values.iter().min().copied().unwrap_or(0)
+                + 1
+        };
+        (span(|p| p.0), span(|p| p.1))
+    }
+
+    #[test]
+    fn a_portrait_logo_ends_up_upright_on_a_turned_flag() {
+        let dir = tempdir().expect("dir");
+        let logo = tall_logo(dir.path());
+        let mut auto = spec(16, 64, WHITE, FitMode::Contain);
+        auto.turn = Turn::Cw;
+        let mut off = spec(16, 64, WHITE, FitMode::Contain);
+        off.turn = Turn::Cw;
+        off.logo_turn = LogoTurn::Off;
+
+        let upright = render(&logo, &auto, None, dir.path());
+        let sideways = render(&logo, &off, None, dir.path());
+
+        let (w, h) = red_extent(&upright.path);
+        assert!(h > w, "upright logo is {w}x{h}");
+        let (w, h) = red_extent(&sideways.path);
+        assert!(w > h, "sideways logo is {w}x{h}");
+        assert!(sideways.path.contains("_logoturn-off"));
+        assert!(!upright.path.contains("_logoturn"));
+    }
+
+    #[test]
+    fn a_logo_can_be_turned_a_quarter_by_hand() {
+        let dir = tempdir().expect("dir");
+        let logo = tall_logo(dir.path());
+        let mut rotated = spec(64, 16, WHITE, FitMode::Contain);
+        rotated.logo_turn = LogoTurn::Rotate;
+
+        let out = render(&logo, &rotated, None, dir.path());
+
+        let (w, h) = red_extent(&out.path);
+        assert!(w > h, "rotated logo is {w}x{h}");
+        assert!(out.path.contains("_logoturn-rotate"));
     }
 
     #[test]

@@ -335,6 +335,36 @@ describe('BannerPickerDialog', () => {
     expect(document.body.textContent).toContain('Try another look')
   })
 
+  it('starts with the logo used last, not only the closest shape', async () => {
+    const { loadBannerSettings } = await import('@/lib/bannerLibraryStore')
+    vi.mocked(loadBannerSettings).mockResolvedValueOnce({
+      backdrop: '#ffffff',
+      fit: 'stretch',
+      keepStockTransparency: true,
+      lastLogoId: 'sq',
+    } as Awaited<ReturnType<typeof loadBannerSettings>>)
+
+    const { vm } = await mountPicker()
+
+    expect(vm.selected?.id).toBe('sq')
+  })
+
+  it('remembers a logo that is picked, and undoes a change with Ctrl+Z', async () => {
+    const { vm } = await mountPicker()
+    clickBanner('sq')
+    await flush()
+    expect(useBannerLibrary().settings.value.lastLogoId).toBe('sq')
+
+    await useBannerLibrary().updateSettings({ backdrop: '#123456' })
+    document.body
+      .querySelector('[role="dialog"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+    await flush()
+
+    expect(useBannerLibrary().settings.value.backdrop).toBe('#ffffff')
+    expect(vm.canUndo).toBeDefined()
+  })
+
   it('closes from Cancel', async () => {
     const { wrapper } = await mountPicker()
 

@@ -100,6 +100,9 @@ export type StockSource =
 /** The logo as drawn, with every colour flipped, or all white. */
 export type LogoColor = 'original' | 'inverted' | 'white'
 
+/** Which way up the logo goes on a flag that is laid flat while it is worked on. */
+export type LogoTurn = 'auto' | 'off' | 'rotate'
+
 /** How a tall texture is worked on: laid flat, then turned back a quarter right or left. */
 export type Turn = 'none' | 'cw' | 'ccw'
 
@@ -135,6 +138,7 @@ export interface BannerSettings {
   flagAlignY: Anchor
   flagScalePercent: number
   logoColor: LogoColor
+  logoTurn: LogoTurn
   /** Lay a tall texture flat while composing it, then turn it back. */
   turn: Turn
   /** The pattern used when the theme is a pattern; its first colour is the backdrop. */
@@ -157,6 +161,8 @@ export interface BannerSettings {
   linesShift: number
   /** The folds cross the logo too, instead of the logo sitting flat on the cloth. */
   foldsOverLogo: boolean
+  /** The logo picked last, so the next texture starts with it. */
+  lastLogoId: string | null
   /** The first-run tutorial in the picker has been dismissed. */
   tutorialSeen: boolean
   alignX: Anchor
@@ -191,6 +197,7 @@ export interface RenderBannerRequest {
   fit: FitMode
   placement: BannerPlacement
   logoColor: LogoColor
+  logoTurn: LogoTurn
   turn: Turn
   /** 0 to 1; left out for a flat banner. */
   clothWindy?: number

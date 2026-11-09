@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import type { Turn } from '@/types/index'
 
+const emit = defineEmits<{ exit: [] }>()
+
 const props = defineProps<{
   newSrc?: string
   newAlt: string
@@ -79,6 +81,32 @@ function movePan(e: PointerEvent) {
   box.scrollTop = grab.top - (e.clientY - grab.y)
 }
 
+const PAN_STEP = 48
+
+// Arrow keys pan the real-pixel view (Shift pans faster); Escape goes back to the fitted view.
+function handleKeydown(e: KeyboardEvent) {
+  const box = viewport.value
+  if (!props.actual || !box) return
+  const step = e.shiftKey ? PAN_STEP * 4 : PAN_STEP
+  const moves: Record<string, [number, number]> = {
+    ArrowLeft: [-step, 0],
+    ArrowRight: [step, 0],
+    ArrowUp: [0, -step],
+    ArrowDown: [0, step],
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('exit')
+    return
+  }
+  const move = moves[e.key]
+  if (!move) return
+  e.preventDefault()
+  box.scrollLeft += move[0]
+  box.scrollTop += move[1]
+}
+
 function endPan() {
   grab = undefined
 }
@@ -95,6 +123,8 @@ defineExpose({
   startPan,
   movePan,
   endPan,
+  handleKeydown,
+  emit,
 })
 </script>
 
@@ -104,6 +134,10 @@ defineExpose({
     class="relative flex bg-checkerboard rounded border"
     :class="actual ? 'overflow-auto cursor-grab' : 'overflow-hidden'"
     :style="viewportStyle"
+    :tabindex="actual ? 0 : undefined"
+    :role="actual ? 'region' : undefined"
+    :aria-label="actual ? 'Picture at real size. Arrow keys look around, Escape goes back.' : undefined"
+    @keydown="handleKeydown"
     @pointerdown="startPan"
     @pointermove="movePan"
     @pointerup="endPan"

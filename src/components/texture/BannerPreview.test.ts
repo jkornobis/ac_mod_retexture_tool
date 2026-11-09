@@ -117,4 +117,25 @@ describe('BannerPreview', () => {
     expect(mountPreview({ turn: 'cw' }).text()).not.toContain('Upright')
     expect(mountPreview({ texture: tall, turn: 'none' }).text()).not.toContain('Upright')
   })
+
+  it('lets the real-pixel view be explored from the keyboard and left with Escape', async () => {
+    const wrapper = mountPreview()
+    await wrapper.get('button[aria-pressed]').trigger('click')
+    const region = wrapper.get('[role="region"]')
+
+    expect(region.attributes('tabindex')).toBe('0')
+    await region.trigger('keydown', { key: 'ArrowRight' })
+    expect((region.element as HTMLElement).scrollLeft).toBe(48)
+    await region.trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+    expect((region.element as HTMLElement).scrollLeft).toBe(48 + 192)
+
+    await region.trigger('keydown', { key: 'Escape' })
+
+    expect(wrapper.find('[role="region"]').exists()).toBe(false)
+    expect(wrapper.get('button[aria-pressed]').text()).toContain('Real pixels')
+  })
+
+  it('is not a keyboard region while the picture is fitted', () => {
+    expect(mountPreview().find('[role="region"]').exists()).toBe(false)
+  })
 })

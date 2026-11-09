@@ -44,4 +44,17 @@ describe('BannerActions', () => {
     )
     expect(mountActions().text()).not.toContain('Saved')
   })
+
+  it('offers undo and redo, enabled only when there is something to step to', async () => {
+    const off = mount(BannerActions, { props: { canApply: true } })
+    expect(off.get('button[aria-label="Undo"]').attributes('disabled')).toBeDefined()
+    expect(off.get('button[aria-label="Redo"]').attributes('disabled')).toBeDefined()
+
+    const on = mount(BannerActions, { props: { canApply: true, canUndo: true, canRedo: true } })
+    await on.get('button[aria-label="Undo"]').trigger('click')
+    await on.get('button[aria-label="Redo"]').trigger('click')
+
+    expect(on.emitted('undo')).toHaveLength(1)
+    expect(on.emitted('redo')).toHaveLength(1)
+  })
 })

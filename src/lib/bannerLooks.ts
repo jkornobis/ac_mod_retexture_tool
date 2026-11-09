@@ -7,25 +7,6 @@ export interface Look {
   settings: Partial<BannerSettings>
 }
 
-/** The settings a look owns: the background, the lines, the cloth and the logo colour. */
-export const LOOK_KEYS = [
-  'theme',
-  'backdrop',
-  'pattern',
-  'patternColor',
-  'patternCells',
-  'lines',
-  'linesCount',
-  'linesShift',
-  'clothOn',
-  'clothStyle',
-  'clothWindy',
-  'clothZoom',
-  'clothStretch',
-  'foldsOverLogo',
-  'logoColor',
-] as const satisfies readonly (keyof BannerSettings)[]
-
 const NO_LINES = { lines: 'none', linesCount: 48, linesShift: 0 } as const
 const NO_CLOTH = { clothOn: false, clothZoom: 100, clothStretch: 0 } as const
 
@@ -156,7 +137,14 @@ export const STEP_KEYS: Record<StepName, (keyof BannerSettings)[]> = {
     'linesShift',
   ],
   flag: ['backgroundPath', 'flagFit', 'flagAlignX', 'flagAlignY', 'flagScalePercent'],
-  logo: ['logoColor', 'fit', 'alignX', 'alignY', 'scalePercent'],
+  logo: ['logoColor', 'logoTurn', 'fit', 'alignX', 'alignY', 'scalePercent'],
   cloth: ['clothOn', 'clothStyle', 'clothWindy', 'clothZoom', 'clothStretch', 'foldsOverLogo'],
   options: ['turn', 'keepStockTransparency'],
 }
+
+/** The settings a look owns: the background, the cloth and the logo colour, never placement. */
+export const LOOK_KEYS: (keyof BannerSettings)[] = [
+  ...STEP_KEYS.background,
+  ...STEP_KEYS.cloth,
+  'logoColor',
+]

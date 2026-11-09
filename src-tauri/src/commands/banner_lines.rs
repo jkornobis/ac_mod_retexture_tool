@@ -228,6 +228,62 @@ mod tests {
         assert!(centre_row(&moved, 40..64) > centre_row(&still, 40..64));
     }
 
+    /// Share of each cell of an 8 by 4 grid that the lines cover, in percent.
+    fn coverage(style: LineStyle) -> Vec<u32> {
+        let lines = mask(style, (128, 64), DEFAULT_COUNT, 0.0);
+        let mut out = Vec::new();
+        for r in 0..4usize {
+            for c in 0..8usize {
+                let mut sum = 0.0f32;
+                for y in 0..16usize {
+                    for x in 0..16usize {
+                        sum += lines[(r * 16 + y) * 128 + c * 16 + x];
+                    }
+                }
+                out.push((sum / 256.0 * 100.0).round() as u32);
+            }
+        }
+        out
+    }
+
+    /// Reference line layouts: a change to where the lines run has to be a decision.
+    #[test]
+    fn each_style_still_lays_its_lines_the_way_it_was_approved() {
+        const TOLERANCE: u32 = 3;
+        let approved: [(LineStyle, [u32; 32]); 3] = [
+            (
+                LineStyle::Ribbon,
+                [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21, 73, 82, 32, 81, 69, 7, 52, 98, 61, 5, 0, 5,
+                    52, 21, 33, 15, 0, 0, 0, 0, 0,
+                ],
+            ),
+            (
+                LineStyle::Streams,
+                [
+                    4, 2, 18, 37, 37, 17, 2, 6, 58, 99, 100, 100, 100, 100, 100, 70, 58, 99, 100,
+                    100, 100, 100, 100, 70, 22, 30, 11, 3, 18, 37, 36, 13,
+                ],
+            ),
+            (
+                LineStyle::Crossing,
+                [
+                    0, 0, 0, 0, 0, 0, 0, 0, 39, 45, 87, 75, 80, 31, 79, 52, 6, 50, 97, 89, 85, 25,
+                    22, 84, 20, 32, 13, 1, 26, 29, 27, 21,
+                ],
+            ),
+        ];
+
+        for (style, expected) in approved {
+            for (i, (got, want)) in coverage(style).iter().zip(expected).enumerate() {
+                assert!(
+                    got.abs_diff(want) <= TOLERANCE,
+                    "{style:?} cell {i}: {got}% against the approved {want}%"
+                );
+            }
+        }
+    }
+
     #[test]
     fn parses_from_the_frontend_name() {
         let style: LineStyle = serde_json::from_str("\"crossing\"").expect("style");

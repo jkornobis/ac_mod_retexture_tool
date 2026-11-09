@@ -69,6 +69,29 @@ pub fn clear_dir(dir: &Path) -> Result<(), BannerError> {
     Ok(())
 }
 
+/// How many scratch renders are kept while the picker is open.
+pub const PREVIEWS_KEPT: usize = 30;
+
+/// Removes the oldest files in `dir` until `keep` remain, never touching `spare`. Every slider
+/// position writes its own picture, so without this a long session fills the disk.
+pub fn prune_dir(dir: &Path, keep: usize, spare: &Path) -> Result<(), BannerError> {
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    files.sort_by_key(|file| std::cmp::Reverse(file.0));
+    for (_, path) in files.into_iter().skip(keep) {
+        if path != spare {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn keep_banner_render(path: String) -> Result<String, String> {
     let kept = previews_dir()
@@ -198,6 +221,41 @@ mod tests {
         );
 
         assert!(matches!(result, Err(BannerError::NotAPreview(_))));
+    }
+
+    #[test]
+    fn prune_keeps_the_newest_files_and_spares_the_one_asked() {
+        let dir = tempfile::tempdir().expect("dir");
+        let make = |name: &str, age_secs: u64| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"x").expect("write");
+            let when = std::time::SystemTime::now() - std::time::Duration::from_secs(age_secs);
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .expect("open")
+                .set_modified(when)
+                .expect("time");
+            path
+        };
+        let oldest = make("oldest.png", 400);
+        make("old.png", 300);
+        make("mid.png", 200);
+        make("new.png", 100);
+
+        prune_dir(dir.path(), 2, &oldest).expect("prune");
+
+        let left: Vec<String> = std::fs::read_dir(dir.path())
+            .expect("dir")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(left.contains(&"new.png".to_string()));
+        assert!(left.contains(&"mid.png".to_string()));
+        assert!(
+            left.contains(&"oldest.png".to_string()),
+            "the spared file stays"
+        );
+        assert!(!left.contains(&"old.png".to_string()));
     }
 
     #[test]

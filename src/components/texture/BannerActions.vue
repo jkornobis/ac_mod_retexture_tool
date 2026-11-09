@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { DownloadIcon, FolderOpenIcon } from 'lucide-vue-next'
+import { DownloadIcon, FolderOpenIcon, Redo2Icon, Undo2Icon } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 
 defineProps<{
   canApply: boolean
   applyLabel?: string
   notice?: string
+  canUndo?: boolean
+  canRedo?: boolean
 }>()
 
 const emit = defineEmits<{
   apply: []
   save: []
   library: []
+  undo: []
+  redo: []
   cancel: []
 }>()
 
-defineExpose({ DownloadIcon, FolderOpenIcon, Button, emit })
+defineExpose({ DownloadIcon, FolderOpenIcon, Redo2Icon, Undo2Icon, Button, emit })
 </script>
 
 <template>
@@ -25,6 +29,12 @@ defineExpose({ DownloadIcon, FolderOpenIcon, Button, emit })
       <Button size="sm" variant="outline" title="Browse your banner library" @click="emit('library')">
         <FolderOpenIcon :size="14" />
         Open library
+      </Button>
+      <Button size="icon-sm" variant="outline" :disabled="!canUndo" aria-label="Undo" title="Undo the last change (Ctrl+Z)" @click="emit('undo')">
+        <Undo2Icon :size="14" />
+      </Button>
+      <Button size="icon-sm" variant="outline" :disabled="!canRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" @click="emit('redo')">
+        <Redo2Icon :size="14" />
       </Button>
       <span class="flex-1" />
       <button type="button" class="text-xs text-muted-foreground underline" @click="emit('cancel')">

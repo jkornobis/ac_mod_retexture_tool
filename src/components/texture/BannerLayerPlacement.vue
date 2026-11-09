@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useBannerLibrary } from '@/composables/useBannerLibrary'
+import BannerFitIcon from './BannerFitIcon.vue'
 import type { Anchor, BannerSettings, FitMode } from '@/types/index'
 
 const props = defineProps<{ layer: 'logo' | 'flag' }>()
@@ -71,6 +72,7 @@ defineExpose({
   maxScale,
   isPlaceable,
   setFit,
+  BannerFitIcon,
   setAnchor,
   isAnchored,
   nameOf,
@@ -92,7 +94,7 @@ defineExpose({
         :class="fit === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
         @click="setFit(option.value)"
       >
-        {{ option.label }}
+        <BannerFitIcon :mode="option.value" class="mr-1 align-[-2px]" />{{ option.label }}
       </button>
     </div>
     <div class="flex flex-wrap items-center gap-3" :class="isPlaceable ? '' : 'opacity-50'">
