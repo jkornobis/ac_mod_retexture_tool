@@ -74,7 +74,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), AppError> {
 fn update_json_file(path: &Path, opts: &RepackOptions) -> Result<(), AppError> {
     let content = std::fs::read_to_string(path)?;
     let mut json: serde_json::Value =
-        serde_json::from_str(&content).map_err(|e| AppError::Serialize(e.to_string()))?;
+        crate::parsers::parse_ui_json(&content).map_err(|e| AppError::Serialize(e.to_string()))?;
     if let Some(obj) = json.as_object_mut() {
         obj.insert(
             "name".to_string(),

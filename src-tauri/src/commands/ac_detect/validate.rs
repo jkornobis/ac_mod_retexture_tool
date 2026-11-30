@@ -71,7 +71,7 @@ pub fn count_subdirs(dir: &Path) -> usize {
 pub fn read_ui_json(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
+        .and_then(|s| crate::parsers::parse_ui_json(&s).ok())
         .unwrap_or(Value::Null)
 }
 

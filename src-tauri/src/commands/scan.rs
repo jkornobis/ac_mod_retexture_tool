@@ -3,6 +3,7 @@ use std::path::Path;
 use serde_json::Value;
 use walkdir::WalkDir;
 
+use crate::commands::ac_detect::validate::find_ui_json;
 use crate::models::{CarMeta, ModFileEntry, ModManifest, ModMeta, ModType, SkinFolder, TrackMeta};
 
 const UI_CAR_JSON: &str = "ui_car.json";
@@ -55,36 +56,6 @@ fn file_type_str(path: &Path) -> &'static str {
         Some("json") => "json",
         _ => "other",
     }
-}
-
-fn read_ui_json(path: &Path) -> Value {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or(Value::Null)
-}
-
-fn find_ui_json(mod_path: &Path, filename: &str) -> Value {
-    let flat = [mod_path.join(filename), mod_path.join("ui").join(filename)];
-    if let Some(p) = flat.iter().find(|p| p.exists()) {
-        return read_ui_json(p);
-    }
-    // Multi-layout: check ui/<layout>/<filename>
-    let ui_path = mod_path.join("ui");
-    if ui_path.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&ui_path) {
-            for entry in entries.flatten() {
-                let sub = entry.path();
-                if sub.is_dir() {
-                    let candidate = sub.join(filename);
-                    if candidate.exists() {
-                        return read_ui_json(&candidate);
-                    }
-                }
-            }
-        }
-    }
-    Value::Null
 }
 
 fn string_field(json: &Value, key: &str) -> String {

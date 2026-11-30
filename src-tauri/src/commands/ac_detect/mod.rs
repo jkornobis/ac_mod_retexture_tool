@@ -1,6 +1,6 @@
 mod library;
 mod types;
-mod validate;
+pub(crate) mod validate;
 pub mod vdf;
 
 pub use types::{AcCandidate, AcDetectResult, AcInstallInfo, AcProbeEvent, LibraryEntry};
