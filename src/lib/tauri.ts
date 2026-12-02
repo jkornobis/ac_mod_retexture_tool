@@ -8,6 +8,8 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import type {
   AcInstallInfo,
   BannerEntry,
+  CoveredTexture,
+  CoverPatch,
   EnhanceOptions,
   EnhanceResult,
   FlagPreset,
@@ -19,7 +21,9 @@ import type {
   RenderedBanner,
   RepackOptions,
   SavedBanner,
+  StockSource,
   Texture,
+  TextureRegion,
   TextureReplacementOpt,
 } from '@/types/index'
 
@@ -151,6 +155,32 @@ export async function renderBanner(request: RenderBannerRequest): Promise<Render
   return invoke('render_banner', { ...request })
 }
 
+/** The boards packed into a texture; a texture without packed boards comes back as one. */
+export async function detectTextureBoards(
+  stock: StockSource,
+  siblings: StockSource[] = [],
+): Promise<TextureRegion[]> {
+  return invoke('detect_texture_boards', { stock, siblings })
+}
+
+/** Hides old sponsors under colour blocks, with logos on them, and keeps everything around. */
+export async function coverSponsor(request: {
+  patches: CoverPatch[]
+  stock: StockSource
+  basePath?: string
+  textureName: string
+}): Promise<CoveredTexture> {
+  return invoke('cover_sponsor', { ...request })
+}
+
+/** The box around the sign at one point of a texture, or null when there is none there. */
+export async function findSign(
+  point: { x: number; y: number },
+  stock: StockSource,
+): Promise<TextureRegion | null> {
+  return invoke('find_sign', { ...point, stock })
+}
+
 /** The built-in flag backgrounds plus any PNG the user added to the same folder. */
 export async function listFlagPresets(): Promise<FlagPreset[]> {
   return invoke('list_flag_presets')
@@ -162,6 +192,20 @@ export async function keepBannerRender(path: string): Promise<string> {
 
 export async function saveBannerToLibrary(path: string, folder?: string): Promise<SavedBanner> {
   return invoke('save_banner_to_library', { path, folder })
+}
+
+/** Keeps the design of a banner beside it, so it can be opened again in the Studio. */
+export async function saveBannerRecipe(path: string, recipe: string): Promise<void> {
+  return invoke('save_banner_recipe', { path, recipe })
+}
+
+export async function loadBannerRecipe(path: string): Promise<string | null> {
+  return invoke('load_banner_recipe', { path })
+}
+
+/** Where banners are saved when no folder was chosen, if it exists. */
+export async function defaultBannerFolder(): Promise<string | null> {
+  return invoke('default_banner_folder')
 }
 
 export async function clearBannerPreviews(): Promise<void> {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLogoBackdrop } from '@/composables/useLogoBackdrop'
 import { fitLabel } from '@/lib/bannerFit'
 import type { BannerEntry, FitMode, Texture } from '@/types/index'
 
@@ -14,7 +15,9 @@ const emit = defineEmits<{
   select: [banner: BannerEntry]
 }>()
 
-defineExpose({ fitLabel, emit })
+const { backdropFor } = useLogoBackdrop()
+
+defineExpose({ backdropFor, fitLabel, emit })
 </script>
 
 <template>
@@ -32,7 +35,7 @@ defineExpose({ fitLabel, emit })
         :class="selectedId === banner.id ? 'ring-2 ring-primary' : ''"
         @click="emit('select', banner)"
       >
-        <span class="block h-12 bg-checkerboard rounded-t-md overflow-hidden">
+        <span class="block h-12 bg-checkerboard rounded-t-md overflow-hidden" :class="backdropFor(thumbnails[banner.id])">
           <img
             v-if="thumbnails[banner.id]"
             :src="thumbnails[banner.id]"

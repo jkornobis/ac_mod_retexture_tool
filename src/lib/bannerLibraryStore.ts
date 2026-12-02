@@ -1,10 +1,12 @@
 import { load } from '@tauri-apps/plugin-store'
-import type { BannerSettings, SavedLook } from '@/types/index'
+import type { BannerSettings, SavedLook, TextureRegion } from '@/types/index'
 
 const STORE_FILE = 'banner-library.json'
 const FOLDER_KEY = 'folder'
 const SETTINGS_KEY = 'settings'
 const LOOKS_KEY = 'looks'
+const CUTS_KEY = 'cuts'
+const USAGE_KEY = 'usage'
 
 export const DEFAULT_BANNER_SETTINGS: BannerSettings = {
   backdrop: '#ffffff',
@@ -36,6 +38,7 @@ export const DEFAULT_BANNER_SETTINGS: BannerSettings = {
   alignY: 0.5,
   scalePercent: 100,
   keepStockTransparency: true,
+  advanced: false,
 }
 
 export async function saveBannerFolder(folder: string): Promise<void> {
@@ -79,4 +82,35 @@ export async function saveSavedLooks(looks: SavedLook[]): Promise<void> {
 export async function loadSavedLooks(): Promise<SavedLook[]> {
   const store = await load(STORE_FILE)
   return (await store.get<SavedLook[]>(LOOKS_KEY)) ?? []
+}
+
+/** The cuts the user made on a texture, so the same sheet is not cut again next time. */
+export async function loadTextureCuts(key: string): Promise<TextureRegion[] | undefined> {
+  const store = await load(STORE_FILE)
+  const all = (await store.get<Record<string, TextureRegion[]>>(CUTS_KEY)) ?? {}
+  return all[key]
+}
+
+export async function saveTextureCuts(key: string, boards: TextureRegion[] | undefined) {
+  const store = await load(STORE_FILE)
+  const all = { ...((await store.get<Record<string, TextureRegion[]>>(CUTS_KEY)) ?? {}) }
+  if (boards) all[key] = boards
+  else delete all[key]
+  await store.set(CUTS_KEY, all)
+  await store.save()
+}
+
+/** How often each step was edited, so what nobody touches can move out of the way. */
+export async function bumpUsage(steps: string[]): Promise<void> {
+  if (steps.length === 0) return
+  const store = await load(STORE_FILE)
+  const counts = { ...((await store.get<Record<string, number>>(USAGE_KEY)) ?? {}) }
+  for (const step of steps) counts[step] = (counts[step] ?? 0) + 1
+  await store.set(USAGE_KEY, counts)
+  await store.save()
+}
+
+export async function loadUsage(): Promise<Record<string, number>> {
+  const store = await load(STORE_FILE)
+  return (await store.get<Record<string, number>>(USAGE_KEY)) ?? {}
 }

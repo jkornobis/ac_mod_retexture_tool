@@ -18,6 +18,7 @@ const props = defineProps<{
   actual: boolean
   /** Dim the picture while it is out of date. */
   dimmed: boolean
+  maxHeight?: string
 }>()
 
 // A turned tall texture is shown lying flat, the way it is composed, not as it will sit on the car.
@@ -42,7 +43,7 @@ const frame = computed(() => {
 
 // The window around the picture hugs its shape, so a wide banner is not lost in a tall black box.
 const viewportStyle = computed(() => {
-  const cap = 'min(60vh, 620px)'
+  const cap = props.maxHeight ?? 'min(60vh, 620px)'
   if (props.actual) return { height: cap, containerType: 'size' }
   const { width, height } = composed.value
   return {

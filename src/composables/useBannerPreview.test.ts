@@ -106,6 +106,23 @@ describe('useBannerPreview', () => {
     expect(vi.mocked(renderBanner).mock.calls[1][0].fit).toBe('cover')
   })
 
+  it('renders again, on that board only, when a board of the texture is picked', async () => {
+    const { preview, library } = setup()
+    preview.selected.value = banner
+    await flush()
+
+    library.part.value = { x: 0, y: 1, width: 8, height: 1 }
+    await flush()
+
+    expect(renderBanner).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(renderBanner).mock.calls[1][0].region).toEqual({
+      x: 0,
+      y: 1,
+      width: 8,
+      height: 1,
+    })
+  })
+
   it('shows the error, keeps the last good picture and stops it being applied when rendering fails', async () => {
     const { preview } = setup()
     preview.selected.value = banner

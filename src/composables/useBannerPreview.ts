@@ -1,6 +1,6 @@
 import { type Ref, ref, watch } from 'vue'
 import { previewReplacementImage } from '@/lib/tauri'
-import type { BannerEntry, RenderedBanner, Texture } from '@/types/index'
+import type { BannerEntry, BannerSettings, RenderedBanner, Texture } from '@/types/index'
 import { useBannerLibrary } from './useBannerLibrary'
 
 /** A missing flag file reaches us as an operating-system message; say what it means instead. */
@@ -18,8 +18,12 @@ function friendlyError(err: unknown, flagPath: string | null | undefined): strin
  * single render with the latest options follows. A failed render keeps the last good picture on
  * screen, with the error beside it, but can no longer be applied.
  */
-export function useBannerPreview(texture: Ref<Texture | undefined>, modPath: Ref<string>) {
-  const { settings, render } = useBannerLibrary()
+export function useBannerPreview(
+  texture: Ref<Texture | undefined>,
+  modPath: Ref<string>,
+  look?: Ref<BannerSettings>,
+) {
+  const { settings, part, cutoutId, keepShape, render } = useBannerLibrary()
 
   const selected = ref<BannerEntry | undefined>(undefined)
   const rendered = ref<RenderedBanner | undefined>(undefined)
@@ -45,7 +49,7 @@ export function useBannerPreview(texture: Ref<Texture | undefined>, modPath: Ref
     const request = latestRequest
     error.value = undefined
     try {
-      const result = await render(tex, banner, modPath.value)
+      const result = await render(tex, banner, modPath.value, look?.value)
       if (request !== latestRequest) return
       const url = await previewReplacementImage(result.path)
       if (request !== latestRequest) return
@@ -54,7 +58,7 @@ export function useBannerPreview(texture: Ref<Texture | undefined>, modPath: Ref
     } catch (err) {
       if (request !== latestRequest) return
       rendered.value = undefined
-      error.value = friendlyError(err, settings.value.backgroundPath)
+      error.value = friendlyError(err, (look ?? settings).value.backgroundPath)
     }
   }
 
@@ -78,7 +82,8 @@ export function useBannerPreview(texture: Ref<Texture | undefined>, modPath: Ref
     }
   }
 
-  watch([selected, settings], refresh, { deep: true })
+  // With a look of its own, the Studio's options do not change this picture.
+  watch([selected, look ?? settings, part, cutoutId, keepShape], refresh, { deep: true })
   watch(texture, clear)
 
   return { selected, rendered, previewUrl, isRendering, error, clear }

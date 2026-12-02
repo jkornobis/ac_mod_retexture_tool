@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { resetAppView, useAppView } from '@/composables/useAppView'
 import { useGlobalCommands } from '@/composables/useGlobalCommands'
 import { useTextureFilter } from '@/composables/useTextureFilter'
 import type { MatchedTexture, Mod, Texture } from '@/types/index'
@@ -595,6 +596,35 @@ describe('TexturePanel', () => {
     await nextTick()
 
     expect(wrapper.vm.groupedTextures[0]?.textures[0]?.replacement).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('goes to the Studio for a texture and reopens it with the banner made there', async () => {
+    resetAppView()
+    mockInvokeHandler('decode_mod_textures', () => {
+      emitDecodeTexture(makeTexture())
+      return Promise.resolve(undefined)
+    })
+    const wrapper = mount(TexturePanel, {
+      props: { mod: baseMod },
+      global: { stubs: { ReplaceTextureDialog: true } },
+    })
+    await waitForDecoding()
+    const app = useAppView()
+
+    wrapper.vm.handleReplace('tex1')
+    wrapper.vm.handleCreate(wrapper.vm.replaceTextures[0])
+    expect(wrapper.vm.replaceOpen).toBe(false)
+    expect(app.libraryPage.value).toBe('studio')
+    expect(app.trip.value).toMatchObject({ textureId: 'tex1', width: 512, height: 512 })
+
+    app.trip.value = { ...(app.trip.value as NonNullable<typeof app.trip.value>), savedPath: '/lib/new.png' }
+    app.returnToTexture()
+    await nextTick()
+
+    expect(app.view.value).toBe('textures')
+    expect(wrapper.vm.replaceOpen).toBe(true)
+    expect(wrapper.vm.replaceStartPath).toBe('/lib/new.png')
     wrapper.unmount()
   })
 })

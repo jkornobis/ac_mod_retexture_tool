@@ -89,6 +89,8 @@ export interface BannerEntry {
   path: string
   width: number
   height: number
+  /** Seconds since 1970 when the file was last written; 0 when unknown. */
+  modified?: number
 }
 
 export type FitMode = 'stretch' | 'contain' | 'cover'
@@ -170,6 +172,8 @@ export interface BannerSettings {
   /** Percent of the fitted size. */
   scalePercent: number
   keepStockTransparency: boolean
+  /** Show every control, not only the few that a first banner needs. */
+  advanced?: boolean
 }
 
 /** A look the user kept: the style of a banner, without its logo or flag. */
@@ -187,6 +191,42 @@ export interface SavedBanner {
 export interface FlagPreset {
   name: string
   path: string
+}
+
+/** A rectangle of a texture, in its own pixels: one board of a texture that packs several. */
+export interface TextureRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Not a sign (blank or concrete), so it is left as it is unless asked. */
+  plain?: boolean
+  /** The whole texture is a cut-out logo: a new banner should bring its own shape. */
+  cutout?: boolean
+}
+
+/** One sponsor to hide under a colour block, with an optional see-through logo on it. */
+export interface CoverPatch {
+  region: TextureRegion
+  /** `#rrggbb`; left out, it is taken from the edge of the box. */
+  color?: string
+  logoPath?: string
+  /** How much of the box the logo fills, 0 to 1. */
+  scale: number
+  /** The picture at `logoPath` is a whole banner that fills the box. */
+  whole?: boolean
+  /** The Studio's logo colours; left out, the logo is as drawn. */
+  logoColor?: LogoColor
+}
+
+export interface CoveredTexture {
+  path: string
+  width: number
+  height: number
+  /** The colour used for each patch, in the same order. */
+  colors: string[]
+  /** For each patch, whether it sat on a see-through spot, where no block is drawn. */
+  cutouts: boolean[]
 }
 
 export interface RenderBannerRequest {
@@ -220,6 +260,14 @@ export interface RenderBannerRequest {
   backgroundPlacement: BannerPlacement
   textureName: string
   stock?: StockSource
+  /** Dress only this board; the rest of the texture stays as it is. */
+  region?: TextureRegion
+  /** An earlier render of the same texture to add this board to, instead of the stock. */
+  basePath?: string
+  /** Whether the result takes the stock's transparency over; its dirt is kept either way. */
+  keepAlpha?: boolean
+  /** For a cut-out texture: the banner alone on a see-through ground. */
+  ownShape?: boolean
 }
 
 export interface RenderedBanner {

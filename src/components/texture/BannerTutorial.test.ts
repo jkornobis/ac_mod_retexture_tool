@@ -4,7 +4,7 @@ import BannerTutorial from './BannerTutorial.vue'
 
 describe('BannerTutorial', () => {
   it('says once that nothing is applied until Use is pressed', () => {
-    expect(mount(BannerTutorial).text()).toContain('Nothing is applied until you press Use.')
+    expect(mount(BannerTutorial).text()).toContain('Nothing is kept until you save.')
   })
 
   it('can be dismissed', async () => {

@@ -3,6 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { resetBannerLibrary, useBannerLibrary } from '@/composables/useBannerLibrary'
+import { loadBannerSettings } from '@/lib/bannerLibraryStore'
 import type { BannerEntry, Texture } from '@/types/index'
 import BannerPickerDialog from './BannerPickerDialog.vue'
 
@@ -11,18 +12,27 @@ vi.mock('@/lib/tauri', () => ({
   renderBanner: vi.fn(),
   keepBannerRender: vi.fn(),
   saveBannerToLibrary: vi.fn(),
+  saveBannerRecipe: vi.fn(async () => undefined),
   listFlagPresets: vi.fn(async () => []),
   clearBannerPreviews: vi.fn(),
+  detectTextureBoards: vi.fn(async () => []),
   previewReplacementImage: vi.fn(async (p: string) => `data:${p}`),
 }))
 vi.mock('@/lib/bannerLibraryStore', () => ({
-  DEFAULT_BANNER_SETTINGS: { backdrop: '#ffffff', fit: 'stretch', keepStockTransparency: true },
+  DEFAULT_BANNER_SETTINGS: {
+    backdrop: '#ffffff',
+    fit: 'stretch',
+    keepStockTransparency: true,
+    scalePercent: 100,
+  },
   loadBannerFolder: vi.fn(async () => '/lib'),
   saveBannerFolder: vi.fn(),
   loadBannerSettings: vi.fn(async () => ({
     backdrop: '#ffffff',
     fit: 'stretch',
     keepStockTransparency: true,
+    scalePercent: 100,
+    advanced: true,
   })),
   saveBannerSettings: vi.fn(),
   loadSavedLooks: vi.fn(async () => []),
@@ -31,6 +41,7 @@ vi.mock('@/lib/bannerLibraryStore', () => ({
 
 import {
   clearBannerPreviews,
+  detectTextureBoards,
   keepBannerRender,
   previewReplacementImage,
   renderBanner,
@@ -74,16 +85,22 @@ type PickerVm = {
   openStep?: string | undefined
   showHint: boolean
   closeHint: () => void
+  hasParts: boolean
+  advanced: boolean
+  toggleAdvanced: () => void
+  resetHidden: () => void
+  partSummary: string
+  pickPart: (region?: { x: number; y: number; width: number; height: number }) => void
 }
 
 const wrappers: VueWrapper[] = []
 
 async function mountPicker(textures: Texture[] = [texture]) {
   const wrapper = mount(BannerPickerDialog, {
-    props: { isOpen: false, modPath: '/mods/track', textures },
+    attachTo: document.body,
+    props: { modPath: '/mods/track', textures },
   })
   wrappers.push(wrapper)
-  await wrapper.setProps({ isOpen: true })
   await flush()
   return { wrapper, vm: wrapper.vm as unknown as PickerVm }
 }
@@ -97,6 +114,7 @@ function clickBanner(name: string) {
 
 beforeEach(() => {
   resetBannerLibrary()
+  vi.mocked(detectTextureBoards).mockResolvedValue([])
   vi.mocked(scanBannerLibrary).mockResolvedValue([square, wide])
   vi.mocked(renderBanner).mockImplementation(async (r) => ({
     path: `/out/${r.textureName}.png`,
@@ -163,78 +181,6 @@ describe('BannerPickerDialog', () => {
     expect(wrapper.emitted('apply')).toBeUndefined()
   })
 
-  it('applies the previewed render from the lasting folder, then closes', async () => {
-    const { wrapper, vm } = await mountPicker()
-    clickBanner('wide')
-    await flush()
-
-    await vm.handleApply()
-
-    const applied = wrapper.emitted('apply')?.[0]?.[0] as { sourcePath: string }[]
-    expect(applied.map((m) => m.sourcePath)).toEqual(['/kept/board.dds.png'])
-    expect(wrapper.emitted('update:isOpen')?.at(-1)).toEqual([false])
-  })
-
-  it('stays open and shows the error when the result cannot be prepared', async () => {
-    const { wrapper, vm } = await mountPicker()
-    clickBanner('wide')
-    await flush()
-    vi.mocked(keepBannerRender).mockRejectedValueOnce('disk full')
-
-    await vm.handleApply()
-
-    expect(vm.applyError).toBe('disk full')
-    expect(wrapper.emitted('apply')).toBeUndefined()
-  })
-
-  it('applies nothing when no banner has been rendered yet', async () => {
-    vi.mocked(scanBannerLibrary).mockResolvedValue([])
-    const { wrapper, vm } = await mountPicker()
-
-    await vm.handleApply()
-
-    expect(wrapper.emitted('apply')).toBeUndefined()
-  })
-
-  it('ignores apply when there are no textures', async () => {
-    const { wrapper, vm } = await mountPicker([])
-
-    await vm.handleApply()
-
-    expect(wrapper.emitted('apply')).toBeUndefined()
-  })
-
-  it('applies one banner to every selected texture at its own size', async () => {
-    const { wrapper, vm } = await mountPicker([texture, second])
-    clickBanner('wide')
-    await flush()
-
-    expect(document.body.textContent).toContain('Banner for 2 textures')
-    expect(document.body.textContent).toContain('Use on 2 textures')
-    await vm.handleApply()
-
-    const applied = wrapper.emitted('apply')?.[0]?.[0] as {
-      texture: Texture
-      sourceWidth: number
-    }[]
-    expect(applied.map((m) => [m.texture.id, m.sourceWidth])).toEqual([
-      ['t1', 512],
-      ['t2', 256],
-    ])
-  })
-
-  it('forgets the pick and clears the scratch previews when it closes', async () => {
-    const { wrapper, vm } = await mountPicker()
-    clickBanner('wide')
-    await flush()
-
-    await wrapper.setProps({ isOpen: false })
-    await flush()
-
-    expect(vm.selected).toBeUndefined()
-    expect(clearBannerPreviews).toHaveBeenCalled()
-  })
-
   it('shows the first-run message until a folder is chosen', async () => {
     const { loadBannerFolder } = await import('@/lib/bannerLibraryStore')
     vi.mocked(loadBannerFolder).mockResolvedValueOnce(undefined)
@@ -281,23 +227,6 @@ describe('BannerPickerDialog', () => {
     expect(vm.showHint).toBe(false)
   })
 
-  it('opens the Logo step from Open library and one step at a time', async () => {
-    const { vm } = await mountPicker()
-    expect(vm.openStep).toBe('background')
-
-    const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('button')]
-    buttons.find((b) => b.textContent?.includes('Open library'))?.click()
-    await flush()
-    expect(vm.openStep).toBe('logo')
-
-    const logo = [
-      ...document.body.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'),
-    ].find((b) => b.textContent?.includes('Logo'))
-    logo?.click()
-    await flush()
-    expect(vm.openStep).toBeUndefined()
-  })
-
   it('lays the banner out as a recipe, bottom layer first, each layer with its own place', async () => {
     await mountPicker()
 
@@ -305,7 +234,7 @@ describe('BannerPickerDialog', () => {
       (b) => b.textContent?.trim() ?? '',
     )
 
-    const order = ['Background', 'Flag', 'Logo', 'Cloth', 'Options']
+    const order = ['Background', 'Flag', 'Logo', 'Fabric', 'Options']
     expect(steps).toHaveLength(order.length)
     order.forEach((title, i) => expect(steps[i].startsWith(title)).toBe(true))
   })
@@ -357,24 +286,12 @@ describe('BannerPickerDialog', () => {
 
     await useBannerLibrary().updateSettings({ backdrop: '#123456' })
     document.body
-      .querySelector('[role="dialog"]')
+      .querySelector('.banner-dialog')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
     await flush()
 
     expect(useBannerLibrary().settings.value.backdrop).toBe('#ffffff')
     expect(vm.canUndo).toBeDefined()
-  })
-
-  it('closes from Cancel', async () => {
-    const { wrapper } = await mountPicker()
-
-    const cancel = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Cancel',
-    )
-    cancel?.click()
-    await flush()
-
-    expect(wrapper.emitted('update:isOpen')?.at(-1)).toEqual([false])
   })
 
   it('switches library when a new folder is chosen', async () => {
@@ -403,5 +320,52 @@ describe('BannerPickerDialog', () => {
     const { vm } = await mountPicker()
 
     expect(vm.ranked).toHaveLength(2)
+  })
+
+  describe('the Studio', () => {
+    const blank = {
+      ...texture,
+      id: 'studio',
+      name: 'a new banner',
+      category: 'preview',
+      width: 2048,
+      height: 256,
+    } as Texture
+
+    it('is a place to make banners for the library, with every control and no texture to apply to', async () => {
+      const { vm } = await mountPicker([blank])
+
+      expect(document.body.textContent).toContain('Banner Studio')
+      expect(document.body.textContent).toContain('Save to library')
+      expect(document.body.textContent).not.toContain('Use this banner')
+      expect(document.body.textContent).not.toContain('Quick: a look')
+    })
+
+    it('offers sizes to design at and asks for the one picked', async () => {
+      const { wrapper } = await mountPicker([blank])
+
+      const small = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        b.textContent?.includes('Small 512×128'),
+      )
+      small?.click()
+
+      expect(wrapper.emitted('resize')).toEqual([[{ width: 512, height: 128 }]])
+    })
+
+    it('can live on a page of its own: no dialog, nothing to cancel, every control showing', async () => {
+      const wrapper = mount(BannerPickerDialog, {
+        attachTo: document.body,
+        props: { modPath: '', textures: [blank] },
+      })
+      wrappers.push(wrapper)
+      await flush()
+
+      expect(wrapper.find('h2').text()).toBe('Banner Studio')
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      expect(wrapper.text()).toContain('Save to library')
+      expect(wrapper.text()).not.toContain('Cancel')
+      expect(scanBannerLibrary).toHaveBeenCalled()
+    })
+
   })
 })

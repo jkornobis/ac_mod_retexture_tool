@@ -179,6 +179,29 @@
   background-color: #1a1a18;
 }
 
+/* Checkerboards for a see-through logo that would be lost on its own kind of ground. They are
+   the same in both themes. */
+.logo-on-light,
+.logo-on-dark {
+  background-image: conic-gradient(
+    var(--square) 25%,
+    transparent 0 50%,
+    var(--square) 0 75%,
+    transparent 0
+  );
+  background-size: 16px 16px;
+}
+
+.logo-on-light {
+  --square: #d4d4d4;
+  background-color: #ffffff;
+}
+
+.logo-on-dark {
+  --square: #404040;
+  background-color: #2b2b2b;
+}
+
 /* In the banner dialog a chosen button is also underlined, so colour is not the only cue. */
 .banner-dialog button[aria-pressed='true'] {
   text-decoration: underline;

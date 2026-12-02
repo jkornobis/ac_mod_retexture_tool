@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog'
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import BannerActions from '@/components/texture/BannerActions.vue'
 import BannerBackgroundControls from '@/components/texture/BannerBackgroundControls.vue'
 import BannerClothControls from '@/components/texture/BannerClothControls.vue'
@@ -16,29 +16,24 @@ import BannerPreview from '@/components/texture/BannerPreview.vue'
 import BannerStep from '@/components/texture/BannerStep.vue'
 import BannerThemeControls from '@/components/texture/BannerThemeControls.vue'
 import BannerTutorial from '@/components/texture/BannerTutorial.vue'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { resetBannerHistory, useBannerLibrary } from '@/composables/useBannerLibrary'
 import { useBannerLooks } from '@/composables/useBannerLooks'
 import { useBannerPreview } from '@/composables/useBannerPreview'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
 import { STEP_KEYS, type StepName } from '@/lib/bannerLooks'
-import type { BannerEntry, BannerSettings, MatchedTexture, Texture } from '@/types/index'
+import type { BannerEntry, BannerSettings, Texture } from '@/types/index'
 
+/** The Studio: design a banner for the library, with every control, on a size of its own. */
 const props = defineProps<{
-  isOpen: boolean
+  /** One stand-in texture, so a banner can be drawn at a size. */
   textures: Texture[]
   modPath: string
 }>()
 
 const emit = defineEmits<{
-  'update:isOpen': [value: boolean]
-  apply: [matched: MatchedTexture[]]
+  resize: [size: { width: number; height: number }]
+  /** A banner made here was kept in the library, at this path. */
+  saved: [path: string]
 }>()
 
 const {
@@ -56,13 +51,11 @@ const {
   restore,
   chooseFolder,
   rankedFor,
-  matchesFor,
   saveToLibrary,
   discardPreviews,
 } = useBannerLibrary()
 const { load: loadLooks } = useBannerLooks()
 
-// The first texture is the one previewed and used to rank the banners.
 const texture = computed(() => props.textures[0])
 const { selected, rendered, previewUrl, isRendering, error, clear } = useBannerPreview(
   texture,
@@ -71,7 +64,6 @@ const { selected, rendered, previewUrl, isRendering, error, clear } = useBannerP
 
 const openStep = ref<StepName | undefined>('background')
 const applyError = ref<string | undefined>(undefined)
-const isApplying = ref(false)
 const savedNotice = ref<string | undefined>(undefined)
 const showHint = computed(() => !settings.value.tutorialSeen)
 
@@ -81,20 +73,20 @@ function closeHint() {
   )
 }
 
-const open = computed({
-  get: () => props.isOpen,
-  set: (val) => emit('update:isOpen', val),
-})
-
 const ranked = computed(() => (texture.value ? rankedFor(texture.value).map((r) => r.banner) : []))
-const canApply = computed(
-  () => rendered.value !== undefined && !isRendering.value && !isApplying.value,
-)
-const targetCount = computed(() => props.textures.length)
+const canApply = computed(() => rendered.value !== undefined && !isRendering.value)
 
 const isTall = computed(() => (texture.value?.height ?? 0) > (texture.value?.width ?? 0))
 // The flag is laid flat on a tall texture only when the user has not switched turning off.
 const effectiveTurn = computed(() => (isTall.value ? (settings.value.turn ?? 'none') : 'none'))
+
+const STUDIO_SIZES = [
+  { label: 'Wide', width: 2048, height: 256 },
+  { label: 'Standard', width: 1024, height: 256 },
+  { label: 'Small', width: 512, height: 128 },
+  { label: 'Tall', width: 256, height: 1024 },
+  { label: 'Square', width: 1024, height: 1024 },
+]
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -156,9 +148,9 @@ function toggleStep(step: StepName) {
 
 // The preview is never empty: the closest banner is picked until the user picks another.
 watch(
-  [open, ranked],
+  ranked,
   () => {
-    if (!open.value || selected.value || ranked.value.length === 0) return
+    if (selected.value || ranked.value.length === 0) return
     // The logo used last comes first, so a set of flags can be dressed with one logo.
     selected.value = ranked.value.find((b) => b.id === settings.value.lastLogoId) ?? ranked.value[0]
   },
@@ -166,28 +158,17 @@ watch(
 )
 
 // Without a library there is nothing to preview, so the Logo step shows how to add one.
-watch([open, folder], () => {
-  openStep.value = open.value && !folder.value ? 'logo' : 'background'
-})
+watch(
+  folder,
+  () => {
+    openStep.value = folder.value ? 'background' : 'logo'
+  },
+  { immediate: true },
+)
 
 async function handleChooseFolder() {
   const dir = await openFolderDialog({ directory: true, multiple: false })
   if (dir && !Array.isArray(dir)) await chooseFolder(dir)
-}
-
-async function handleApply() {
-  if (!selected.value || !rendered.value || !texture.value) return
-  applyError.value = undefined
-  isApplying.value = true
-  try {
-    const ready = { textureId: texture.value.id, rendered: rendered.value }
-    emit('apply', await matchesFor(props.textures, selected.value, props.modPath, ready))
-    open.value = false
-  } catch (err) {
-    applyError.value = String(err)
-  } finally {
-    isApplying.value = false
-  }
 }
 
 async function handleSave() {
@@ -196,22 +177,25 @@ async function handleSave() {
   try {
     const path = await saveToLibrary(rendered.value)
     savedNotice.value = `Saved to your library: ${path}`
+    emit('saved', path)
   } catch (err) {
     applyError.value = String(err)
   }
 }
 
-watch(open, (val) => {
-  if (val) {
-    savedNotice.value = undefined
-    resetBannerHistory()
-    loadLooks().catch((err) => console.error('Failed to load saved looks:', err))
-    restore().catch((err) => console.error('Failed to restore banner library:', err))
-    return
-  }
+onMounted(() => {
+  savedNotice.value = undefined
+  resetBannerHistory()
+  loadLooks().catch((err) => console.error('Failed to load saved looks:', err))
+  restore().catch((err) => console.error('Failed to restore banner library:', err))
+})
+onUnmounted(() => {
   clear()
   discardPreviews()
 })
+
+const title = 'Banner Studio'
+const description = 'Design a banner and save it to your library. It will be there for any texture.'
 
 defineExpose({
   BannerLayerPlacement,
@@ -229,12 +213,8 @@ defineExpose({
   BannerFolderBar,
   BannerGrid,
   BannerPreview,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  open,
+  title,
+  description,
   folder,
   settings,
   banners,
@@ -248,10 +228,9 @@ defineExpose({
   isRendering,
   error,
   canApply,
-  targetCount,
+  STUDIO_SIZES,
   applyError,
   handleChooseFolder,
-  handleApply,
   handleSave,
   savedNotice,
   showHint,
@@ -277,143 +256,149 @@ defineExpose({
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <DialogContent class="banner-dialog sm:max-w-4xl h-[92vh] flex flex-col gap-3 overflow-hidden" @keydown="handleKeydown">
-      <DialogHeader>
-        <DialogTitle>
-          {{ targetCount > 1 ? `Banner for ${targetCount} textures` : `Banner${texture ? ` for ${texture.name}` : ''}` }}
-        </DialogTitle>
-        <DialogDescription class="text-xs">
-          <template v-if="targetCount > 1">
-            Each texture gets its own size. The preview shows {{ texture?.name }}.
-          </template>
-          <template v-else>Made at {{ texture?.width }}×{{ texture?.height }}.</template>
-        </DialogDescription>
-      </DialogHeader>
+  <div
+    class="banner-dialog flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4"
+    @keydown="handleKeydown"
+  >
+    <div class="space-y-1">
+      <h2 class="text-lg font-semibold leading-none">{{ title }}</h2>
+      <p class="text-xs text-muted-foreground">{{ description }}</p>
+    </div>
 
-      <BannerTutorial v-if="showHint" @close="closeHint" />
+    <BannerTutorial v-if="showHint" @close="closeHint" />
 
-      <div class="grid flex-1 min-h-0 gap-4 overflow-y-auto md:overflow-hidden md:grid-cols-[340px_minmax(0,1fr)]">
-        <div class="space-y-2 min-w-0 md:min-h-0 md:overflow-y-auto md:pr-1">
-          <BannerLooks />
-
-          <BannerStep
-            title="Background"
-            :summary="backgroundSummary"
-            :open="openStep === 'background'"
-            :changed="isChanged('background')"
-            @toggle="toggleStep('background')"
-            @reset="resetStep('background')"
-          >
-            <p>Sets the colour or pattern behind everything.</p>
-            <BannerThemeControls />
-          </BannerStep>
-
-          <BannerStep
-            title="Flag or image"
-            :summary="flagSummary"
-            :open="openStep === 'flag'"
-            :changed="isChanged('flag')"
-            @toggle="toggleStep('flag')"
-            @reset="resetStep('flag')"
-          >
-            <p>Lay a flag or picture over the background, then place it.</p>
-            <BannerBackgroundControls />
-            <BannerLayerPlacement v-if="settings.backgroundPath" layer="flag" />
-          </BannerStep>
-
-          <BannerStep
-            title="Logo"
-            :summary="logoSummary"
-            :open="openStep === 'logo'"
-            :changed="isChanged('logo')"
-            @toggle="toggleStep('logo')"
-            @reset="resetStep('logo')"
-          >
-            <p>Pick your logo. Shapes closest to this texture come first.</p>
-            <BannerFolderBar
-              :folder="folder"
-              :banner-count="banners.length"
-              :is-loading="isLoading"
-              :load-error="loadError"
-              @choose="handleChooseFolder"
-            />
-            <BannerGrid
-              v-if="texture"
-              :banners="ranked"
-              :thumbnails="thumbnails"
-              :selected-id="selected?.id"
-              :texture="texture"
-              :fit="settings.fit"
-              @select="pickLogo($event)"
-            />
-            <div class="border-t pt-2 space-y-2">
-              <BannerLogoColourControls />
-              <BannerLogoDirection />
-              <BannerLayerPlacement layer="logo" />
-            </div>
-          </BannerStep>
-
-          <BannerStep
-            title="Cloth"
-            :summary="clothSummary"
-            :open="openStep === 'cloth'"
-            :changed="isChanged('cloth')"
-            @toggle="toggleStep('cloth')"
-            @reset="resetStep('cloth')"
-          >
-            <p>Soft shading over everything, so the banner looks like cloth.</p>
-            <BannerClothControls />
-          </BannerStep>
-
-          <BannerStep
-            title="Options"
-            :summary="optionsSummary"
-            :open="openStep === 'options'"
-            :changed="isChanged('options')"
-            @toggle="toggleStep('options')"
-            @reset="resetStep('options')"
-          >
-            <BannerOptionsControls :is-tall="isTall" />
-          </BannerStep>
+    <div class="grid flex-1 min-h-0 gap-4 overflow-y-auto md:overflow-hidden md:grid-cols-[340px_minmax(0,1fr)]">
+      <div class="space-y-2 min-w-0 md:min-h-0 md:overflow-y-auto md:pr-1">
+        <div class="space-y-1" role="group" aria-label="Size of the banner">
+          <p class="text-xs text-muted-foreground">Size to design it at</p>
+          <div class="flex flex-wrap gap-1">
+            <button
+              v-for="size in STUDIO_SIZES"
+              :key="size.label"
+              type="button"
+              class="rounded border px-2 py-0.5 text-[11px]"
+              :aria-pressed="texture?.width === size.width && texture?.height === size.height"
+              @click="emit('resize', { width: size.width, height: size.height })"
+            >
+              {{ size.label }} {{ size.width }}×{{ size.height }}
+            </button>
+          </div>
         </div>
-        <div class="min-w-0 md:min-h-0 md:overflow-y-auto" aria-label="Preview">
-          <BannerPreview
-            v-if="texture && selected"
-            :texture="texture"
-            :preview-url="previewUrl"
-            :is-rendering="isRendering"
-            :error="error ?? applyError"
-            :turn="effectiveTurn"
+        <BannerLooks />
+
+        <BannerStep
+          title="Background"
+          :summary="backgroundSummary"
+          :open="openStep === 'background'"
+          :changed="isChanged('background')"
+          @toggle="toggleStep('background')"
+          @reset="resetStep('background')"
+        >
+          <p>Sets the colour or pattern behind everything.</p>
+          <BannerThemeControls />
+        </BannerStep>
+
+        <BannerStep
+          title="Flag or picture"
+          :summary="flagSummary"
+          :open="openStep === 'flag'"
+          :changed="isChanged('flag')"
+          @toggle="toggleStep('flag')"
+          @reset="resetStep('flag')"
+        >
+          <p>Lay a flag or picture over the background, then place it.</p>
+          <BannerBackgroundControls />
+          <BannerLayerPlacement v-if="settings.backgroundPath" layer="flag" />
+        </BannerStep>
+
+        <BannerStep
+          title="Logo"
+          :summary="logoSummary"
+          :open="openStep === 'logo'"
+          :changed="isChanged('logo')"
+          @toggle="toggleStep('logo')"
+          @reset="resetStep('logo')"
+        >
+          <p>Pick your logo. Shapes closest to this texture come first.</p>
+          <BannerFolderBar
+            :folder="folder"
+            :banner-count="banners.length"
+            :is-loading="isLoading"
+            :load-error="loadError"
+            @choose="handleChooseFolder"
           />
-          <p v-else class="text-xs text-muted-foreground">Add a logo folder to see your banner here.</p>
-          <BannerLogoStrip
-            v-if="texture && selected"
-            class="mt-2"
+          <BannerGrid
+            v-if="texture"
             :banners="ranked"
             :thumbnails="thumbnails"
-            :selected-id="selected.id"
+            :selected-id="selected?.id"
             :texture="texture"
             :fit="settings.fit"
             @select="pickLogo($event)"
           />
-        </div>
+          <div class="border-t pt-2 space-y-2">
+            <BannerLogoColourControls />
+            <BannerLogoDirection />
+            <BannerLayerPlacement layer="logo" />
+          </div>
+        </BannerStep>
 
+        <BannerStep
+          title="Fabric folds"
+          :summary="clothSummary"
+          :open="openStep === 'cloth'"
+          :changed="isChanged('cloth')"
+          @toggle="toggleStep('cloth')"
+          @reset="resetStep('cloth')"
+        >
+          <p>Soft shading over everything, so the banner looks like cloth.</p>
+          <BannerClothControls />
+        </BannerStep>
+
+        <BannerStep
+          title="Options"
+          :summary="optionsSummary"
+          :open="openStep === 'options'"
+          :changed="isChanged('options')"
+          @toggle="toggleStep('options')"
+          @reset="resetStep('options')"
+        >
+          <BannerOptionsControls :is-tall="isTall" />
+        </BannerStep>
       </div>
+      <div class="min-w-0 md:min-h-0 md:overflow-y-auto" aria-label="Preview">
+        <BannerPreview
+          v-if="texture && selected"
+          :texture="texture"
+          :preview-url="previewUrl"
+          :is-rendering="isRendering"
+          :error="error ?? applyError"
+          :turn="effectiveTurn"
+        />
+        <p v-else class="text-xs text-muted-foreground">Add a logo folder to see your banner here.</p>
+        <BannerLogoStrip
+          v-if="texture && selected"
+          class="mt-2"
+          :banners="ranked"
+          :thumbnails="thumbnails"
+          :selected-id="selected.id"
+          :texture="texture"
+          :fit="settings.fit"
+          @select="pickLogo($event)"
+        />
+      </div>
+    </div>
 
-      <BannerActions
-        :can-apply="canApply"
-        :apply-label="targetCount > 1 ? `Use on ${targetCount} textures` : undefined"
-        :notice="savedNotice"
-        :can-undo="canUndo"
-        :can-redo="canRedo"
-        @apply="handleApply"
-        @save="handleSave"
-        @library="openStep = 'logo'"
-        @undo="undo"
-        @redo="redo"
-        @cancel="open = false"
-      />
-    </DialogContent>
-  </Dialog>
+    <BannerActions
+      :can-apply="canApply"
+      save-only
+      no-cancel
+      :notice="savedNotice"
+      :can-undo="canUndo"
+      :can-redo="canRedo"
+      @save="handleSave"
+      @undo="undo"
+      @redo="redo"
+    />
+  </div>
 </template>

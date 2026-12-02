@@ -8,8 +8,10 @@ use crate::commands::banner_cache::{previews_dir, prune_dir, PREVIEWS_KEPT};
 use crate::commands::banner_cloth::{shade, ClothStyle, Drape};
 use crate::commands::banner_library::BannerError;
 use crate::commands::banner_lines::{emboss, LineStyle};
+use crate::commands::banner_parts::{detect_boards, share_cuts, Region};
 use crate::commands::banner_pattern::{paint, Pattern};
 use crate::commands::banner_tint::{tint, LogoColor};
+use crate::commands::banner_wear::{at_size, is_plain, lay_dirt};
 use crate::commands::texture::{cached_texture_map, read_skin_dds, Kn5Cache};
 use crate::converters::dds;
 
@@ -176,6 +178,10 @@ pub struct RenderSpec<'a> {
     pub pattern_color: &'a str,
     pub pattern_cells: u32,
     pub texture_name: &'a str,
+    /// Whether the result takes the stock's transparency over. The stock's dirt is kept either way.
+    pub keep_alpha: bool,
+    /// For a cut-out logo: the banner alone on a see-through ground, so it brings its own shape.
+    pub own_shape: bool,
 }
 
 fn parse_backdrop(hex: &str) -> Result<Rgba<u8>, BannerError> {
@@ -357,7 +363,7 @@ fn place(
     (resized, dx, dy)
 }
 
-fn safe_name(raw: &str) -> String {
+pub(crate) fn safe_name(raw: &str) -> String {
     raw.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -378,6 +384,25 @@ pub fn render_banner_into(
     stock: Option<&RgbaImage>,
     out_dir: &Path,
 ) -> Result<RenderedBanner, BannerError> {
+    let mut canvas = draw(banner, spec)?;
+    if let (Some(stock), false) = (stock, spec.own_shape) {
+        let stock = at_size(stock, canvas.dimensions());
+        let everything = Region {
+            x: 0,
+            y: 0,
+            width: canvas.width(),
+            height: canvas.height(),
+        };
+        lay_dirt(&mut canvas, &stock, &detect_boards(&stock), everything);
+        if spec.keep_alpha {
+            keep_stock_alpha(&mut canvas, &stock);
+        }
+    }
+    save_render(banner, spec, &canvas, "", out_dir)
+}
+
+/// Makes the banner at the size of `spec`, before the stock transparency is applied.
+fn draw(banner: &Path, spec: &RenderSpec) -> Result<RgbaImage, BannerError> {
     let backdrop = parse_backdrop(spec.backdrop)?;
     let valid = 1..=MAX_TEXTURE_SIDE;
     if !valid.contains(&spec.width) || !valid.contains(&spec.height) {
@@ -391,6 +416,17 @@ pub fn render_banner_into(
     tint(&mut art, spec.logo_color);
     let art = spec.orient(art);
     let work = spec.work_size();
+    if spec.own_shape {
+        // A logo is never squeezed out of shape here, and nothing is drawn behind it.
+        let fit = match spec.fit {
+            FitMode::Stretch => FitMode::Contain,
+            fit => fit,
+        };
+        let (placed, dx, dy) = place(&art, work, fit, spec.placement);
+        let mut canvas = RgbaImage::from_pixel(work.0, work.1, Rgba([0, 0, 0, 0]));
+        imageops::replace(&mut canvas, &placed, dx, dy);
+        return Ok(turned_back(canvas, spec));
+    }
     let (placed, dx, dy) = place(&art, work, spec.fit, spec.placement);
     let mut canvas = RgbaImage::from_pixel(work.0, work.1, backdrop);
     if spec.pattern != Pattern::None {
@@ -414,24 +450,86 @@ pub fn render_banner_into(
         fold(&mut canvas, spec);
         imageops::overlay(&mut canvas, &placed, dx, dy);
     }
-    if spec.is_turned() {
-        canvas = match spec.turn {
-            Turn::Ccw => imageops::rotate270(&canvas),
-            _ => imageops::rotate90(&canvas),
-        };
+    Ok(turned_back(canvas, spec))
+}
+
+/// A tall texture is worked on lying flat; this stands it up again.
+fn turned_back(canvas: RgbaImage, spec: &RenderSpec) -> RgbaImage {
+    if !spec.is_turned() {
+        return canvas;
     }
-    if let Some(stock) = stock {
-        let alpha = imageops::resize(stock, spec.width, spec.height, FilterType::Triangle);
-        for (pixel, original) in canvas.pixels_mut().zip(alpha.pixels()) {
-            pixel.0[3] = original.0[3];
+    match spec.turn {
+        Turn::Ccw => imageops::rotate270(&canvas),
+        _ => imageops::rotate90(&canvas),
+    }
+}
+
+/// The stock's transparency belongs to the track geometry, so the result takes it over.
+pub(crate) fn keep_stock_alpha(canvas: &mut RgbaImage, stock: &RgbaImage) {
+    let alpha = if stock.dimensions() == canvas.dimensions() {
+        stock.clone()
+    } else {
+        imageops::resize(stock, canvas.width(), canvas.height(), FilterType::Triangle)
+    };
+    for (pixel, original) in canvas.pixels_mut().zip(alpha.pixels()) {
+        pixel.0[3] = original.0[3];
+    }
+}
+
+/// Renders the banner into one board of the texture and leaves the rest of the texture as it is:
+/// the texture comes from `base` (an earlier render of the same texture) or else the stock, so
+/// several boards of one texture can be dressed one after another.
+pub fn render_part_into(
+    banner: &Path,
+    spec: &RenderSpec,
+    region: Region,
+    texture: (u32, u32),
+    base: Option<&RgbaImage>,
+    stock: Option<&RgbaImage>,
+    out_dir: &Path,
+) -> Result<RenderedBanner, BannerError> {
+    if !region.fits_in(texture.0, texture.1) {
+        return Err(BannerError::InvalidRegion {
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            texture_width: texture.0,
+            texture_height: texture.1,
+        });
+    }
+    let art = draw(banner, spec)?;
+    let mut full = match base.or(stock) {
+        Some(source) if source.dimensions() == texture => source.clone(),
+        Some(source) => imageops::resize(source, texture.0, texture.1, FilterType::Triangle),
+        None => RgbaImage::from_pixel(texture.0, texture.1, parse_backdrop(spec.backdrop)?),
+    };
+    imageops::replace(&mut full, &art, i64::from(region.x), i64::from(region.y));
+    if let (Some(stock), false) = (stock, spec.own_shape) {
+        let stock = at_size(stock, texture);
+        lay_dirt(&mut full, &stock, &[region], region);
+        if spec.keep_alpha {
+            keep_stock_alpha(&mut full, &stock);
         }
     }
+    let suffix = format!("_part-{}-{}", region.x, region.y);
+    save_render(banner, spec, &full, &suffix, out_dir)
+}
+
+fn save_render(
+    banner: &Path,
+    spec: &RenderSpec,
+    canvas: &RgbaImage,
+    extra: &str,
+    out_dir: &Path,
+) -> Result<RenderedBanner, BannerError> {
     std::fs::create_dir_all(out_dir)?;
     let stem = banner
         .file_stem()
         .map_or_else(|| "banner".into(), |s| s.to_string_lossy());
+    let shape = if spec.own_shape { "_cut" } else { "" };
     let name = format!(
-        "{stem}__{}_{}x{}_{}_{}{}{}{}{}{}{}{}{}.png",
+        "{stem}__{}_{}x{}_{}_{}{}{}{}{}{}{}{}{}{}{shape}.png",
         safe_name(spec.texture_name),
         spec.width,
         spec.height,
@@ -444,18 +542,19 @@ pub fn render_banner_into(
         spec.cloth_suffix(),
         spec.lines_suffix(),
         spec.pattern_suffix(),
-        spec.background_suffix()
+        spec.background_suffix(),
+        extra
     );
     let out_path: PathBuf = out_dir.join(name);
     canvas.save(&out_path)?;
     Ok(RenderedBanner {
         path: out_path.to_string_lossy().into_owned(),
-        width: spec.width,
-        height: spec.height,
+        width: canvas.width(),
+        height: canvas.height(),
     })
 }
 
-fn load_stock(source: &StockSource, cache: &Kn5Cache) -> Result<RgbaImage, String> {
+pub(crate) fn load_stock(source: &StockSource, cache: &Kn5Cache) -> Result<RgbaImage, String> {
     let bytes = match source {
         StockSource::Kn5 {
             kn5_path,
@@ -472,6 +571,67 @@ fn load_stock(source: &StockSource, cache: &Kn5Cache) -> Result<RgbaImage, Strin
     Ok(dds::decode_to_image(&bytes)
         .map_err(|e| e.to_string())?
         .to_rgba8())
+}
+
+/// A board and what is known about it.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectedBoard {
+    #[serde(flatten)]
+    pub region: Region,
+    /// Not a sign (blank or concrete), so it is left as it is unless asked.
+    pub plain: bool,
+    /// The whole texture is a cut-out logo: a new banner should bring its own shape.
+    pub cutout: bool,
+}
+
+/// The boards of a texture. `siblings` are other textures of the same size: a sheet built on the
+/// same template as one of them gets the cuts it could not find on its own.
+pub fn describe_boards(image: &RgbaImage, siblings: &[RgbaImage]) -> Vec<DetectedBoard> {
+    let mut boards = detect_boards(image);
+    for sibling in siblings {
+        boards = share_cuts(image, &boards, sibling, &detect_boards(sibling));
+    }
+    let cutout = crate::commands::banner_wear::is_cutout(image);
+    let several = boards.len() > 1;
+    boards
+        .into_iter()
+        .map(|region| DetectedBoard {
+            region,
+            plain: several
+                && is_plain(
+                    &imageops::crop_imm(image, region.x, region.y, region.width, region.height)
+                        .to_image(),
+                ),
+            cutout,
+        })
+        .collect()
+}
+
+/// The boards packed into a texture, so a banner can be made for one of them.
+#[tauri::command]
+pub fn detect_texture_boards(
+    stock: StockSource,
+    siblings: Option<Vec<StockSource>>,
+    cache: State<'_, Kn5Cache>,
+) -> Result<Vec<DetectedBoard>, String> {
+    let image = load_stock(&stock, &cache)?;
+    // Only a sheet that ends in a plain block can share a layout, so others skip the decoding.
+    let ends_plain = detect_boards(&image).last().is_some_and(|r| {
+        r.height < image.height()
+            && is_plain(&imageops::crop_imm(&image, r.x, r.y, r.width, r.height).to_image())
+    });
+    let siblings: Vec<RgbaImage> = if ends_plain {
+        siblings
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|source| load_stock(source, &cache).ok())
+            .filter(|other| other.dimensions() == image.dimensions())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(describe_boards(&image, &siblings))
 }
 
 #[tauri::command]
@@ -502,13 +662,18 @@ pub fn render_banner(
     background_placement: Placement,
     texture_name: String,
     stock: Option<StockSource>,
+    region: Option<Region>,
+    base_path: Option<String>,
+    keep_alpha: Option<bool>,
+    own_shape: Option<bool>,
     cache: State<'_, Kn5Cache>,
 ) -> Result<RenderedBanner, String> {
     let stock_image = stock.as_ref().map(|s| load_stock(s, &cache)).transpose()?;
     let out_dir = previews_dir().map_err(|e| e.to_string())?;
+    let (spec_width, spec_height) = region.map_or((width, height), |r| (r.width, r.height));
     let spec = RenderSpec {
-        width,
-        height,
+        width: spec_width,
+        height: spec_height,
         backdrop: &backdrop,
         fit,
         placement,
@@ -532,13 +697,33 @@ pub fn render_banner(
         background_fit,
         background_placement,
         texture_name: &texture_name,
+        keep_alpha: keep_alpha.unwrap_or(true),
+        own_shape: own_shape.unwrap_or(false),
     };
-    let rendered = render_banner_into(
-        Path::new(&banner_path),
-        &spec,
-        stock_image.as_ref(),
-        &out_dir,
-    )
+    let rendered = match region {
+        Some(region) => {
+            let base = base_path
+                .as_deref()
+                .map(|path| image::open(path).map(|i| i.to_rgba8()))
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            render_part_into(
+                Path::new(&banner_path),
+                &spec,
+                region,
+                (width, height),
+                base.as_ref(),
+                stock_image.as_ref(),
+                &out_dir,
+            )
+        }
+        None => render_banner_into(
+            Path::new(&banner_path),
+            &spec,
+            stock_image.as_ref(),
+            &out_dir,
+        ),
+    }
     .map_err(|e| e.to_string())?;
     // Housekeeping must never fail a render that worked.
     let _ = prune_dir(&out_dir, PREVIEWS_KEPT, Path::new(&rendered.path));
@@ -578,7 +763,62 @@ mod tests {
             background_fit: FitMode::Cover,
             background_placement: Placement::default(),
             texture_name: "board.dds",
+            keep_alpha: true,
+            own_shape: false,
         }
+    }
+
+    #[test]
+    fn a_weathered_stock_keeps_its_dirt_with_or_without_its_transparency() {
+        let (dir, banner) = fixture("logo.png", 200, 100, OPAQUE);
+        let dirt = Rgba([110, 95, 70, OPAQUE]);
+        let stock = RgbaImage::from_fn(200, 100, |x, y| {
+            if y >= 88 + (x / 10 % 3) * 3 {
+                dirt
+            } else {
+                Rgba([31, 38, 90, OPAQUE])
+            }
+        });
+        for keep_alpha in [true, false] {
+            let mut spec = spec(200, 100, WHITE, FitMode::Stretch);
+            spec.keep_alpha = keep_alpha;
+
+            let out = render(&banner, &spec, Some(&stock), dir.path());
+
+            assert_eq!(pixel_at(&out.path, 5, 99), dirt);
+            assert_eq!(pixel_at(&out.path, 5, 10), RED);
+        }
+    }
+
+    #[test]
+    fn a_cut_out_banner_brings_its_own_shape_and_is_not_squeezed() {
+        let (dir, banner) = fixture("square.png", 10, 10, OPAQUE);
+        let stock = RgbaImage::from_pixel(40, 20, Rgba([1, 1, 1, OPAQUE]));
+        let mut spec = spec(40, 20, "#000000", FitMode::Stretch);
+        spec.own_shape = true;
+
+        let out = render(&banner, &spec, Some(&stock), dir.path());
+
+        assert_eq!(pixel_at(&out.path, 20, 10), RED);
+        assert_eq!(pixel_at(&out.path, 2, 10).0[3], 0);
+        assert!(out.path.ends_with("_cut.png"));
+    }
+
+    #[test]
+    fn plain_parts_of_a_packed_sheet_are_marked() {
+        let sheet = RgbaImage::from_fn(200, 300, |x, y| match y {
+            0..150 if (50..150).contains(&x) && (50..100).contains(&y) => RED,
+            0..150 => Rgba([250, 200, 0, OPAQUE]),
+            _ => BLACK,
+        });
+
+        let boards = describe_boards(&sheet, &[]);
+
+        assert_eq!(
+            boards.iter().map(|b| b.plain).collect::<Vec<_>>(),
+            vec![false, true]
+        );
+        assert!(boards.iter().all(|b| !b.cutout));
     }
 
     fn write_png(path: &Path, width: u32, height: u32, alpha: u8) {
@@ -1028,6 +1268,113 @@ mod tests {
         let out = render(&banner, &spec, Some(&stock), dir.path());
 
         assert_eq!(pixel_at(&out.path, 3, 3).0[3], 128);
+    }
+
+    fn render_in_part(
+        banner: &Path,
+        region: Region,
+        texture: (u32, u32),
+        base: Option<&RgbaImage>,
+        stock: Option<&RgbaImage>,
+        dir: &Path,
+    ) -> Result<RenderedBanner, BannerError> {
+        let spec = spec(region.width, region.height, WHITE, FitMode::Stretch);
+        render_part_into(
+            banner,
+            &spec,
+            region,
+            texture,
+            base,
+            stock,
+            &dir.join("out"),
+        )
+    }
+
+    #[test]
+    fn a_part_replaces_only_its_board_and_leaves_the_rest_stock() {
+        let (dir, banner) = fixture("logo.png", 8, 8, OPAQUE);
+        let stock = RgbaImage::from_pixel(16, 32, Rgba([1, 2, 3, OPAQUE]));
+        let region = Region {
+            x: 0,
+            y: 16,
+            width: 16,
+            height: 16,
+        };
+
+        let out = render_in_part(&banner, region, (16, 32), None, Some(&stock), dir.path())
+            .expect("render");
+
+        assert_eq!((out.width, out.height), (16, 32));
+        assert_eq!(pixel_at(&out.path, 5, 5), Rgba([1, 2, 3, OPAQUE]));
+        assert_eq!(pixel_at(&out.path, 5, 20), RED);
+        assert!(out.path.contains("_part-0-16"));
+    }
+
+    #[test]
+    fn a_second_part_is_added_to_the_first_one_through_the_base() {
+        let (dir, banner) = fixture("logo.png", 8, 8, OPAQUE);
+        let stock = RgbaImage::from_pixel(16, 32, Rgba([1, 2, 3, OPAQUE]));
+        let top = Region {
+            x: 0,
+            y: 0,
+            width: 16,
+            height: 16,
+        };
+        let bottom = Region {
+            x: 0,
+            y: 16,
+            width: 16,
+            height: 16,
+        };
+        let first =
+            render_in_part(&banner, top, (16, 32), None, Some(&stock), dir.path()).expect("first");
+        let base = image::open(&first.path).expect("open").to_rgba8();
+
+        let second = render_in_part(
+            &banner,
+            bottom,
+            (16, 32),
+            Some(&base),
+            Some(&stock),
+            dir.path(),
+        )
+        .expect("second");
+
+        assert_eq!(pixel_at(&second.path, 5, 5), RED);
+        assert_eq!(pixel_at(&second.path, 5, 20), RED);
+    }
+
+    #[test]
+    fn a_part_keeps_the_stock_transparency_everywhere() {
+        let (dir, banner) = fixture("logo.png", 8, 8, OPAQUE);
+        let mut stock = RgbaImage::from_pixel(16, 16, Rgba([1, 2, 3, OPAQUE]));
+        stock.put_pixel(2, 2, Rgba([1, 2, 3, 0]));
+        let region = Region {
+            x: 0,
+            y: 0,
+            width: 16,
+            height: 8,
+        };
+
+        let out = render_in_part(&banner, region, (16, 16), None, Some(&stock), dir.path())
+            .expect("render");
+
+        assert_eq!(pixel_at(&out.path, 2, 2).0[3], 0);
+    }
+
+    #[test]
+    fn a_part_outside_the_texture_is_refused() {
+        let (dir, banner) = fixture("logo.png", 8, 8, OPAQUE);
+        let region = Region {
+            x: 8,
+            y: 0,
+            width: 16,
+            height: 8,
+        };
+
+        let err = render_in_part(&banner, region, (16, 16), None, None, dir.path());
+
+        assert!(matches!(err, Err(BannerError::InvalidRegion { .. })));
     }
 
     #[test]

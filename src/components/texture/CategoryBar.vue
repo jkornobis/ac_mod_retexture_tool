@@ -133,7 +133,7 @@ defineExpose({
       @click="$emit('open-banners')"
     >
       <ImagePlusIcon :size="12" />
-      Banner library
+      Replace selected
     </button>
     <button
       v-if="selectedCount > 0"

@@ -59,6 +59,7 @@ describe('bannerLibraryStore settings', () => {
       alignY: 1,
       scalePercent: 60,
       keepStockTransparency: false,
+      advanced: true,
     } as const
     await saveBannerSettings(settings)
     expect(await loadBannerSettings()).toEqual(settings)

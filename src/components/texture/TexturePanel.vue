@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import BannerPickerDialog from '@/components/texture/BannerPickerDialog.vue'
 import CategoryBar from '@/components/texture/CategoryBar.vue'
 import ExtractDialog from '@/components/texture/ExtractDialog.vue'
 import ImportConfirmDialog from '@/components/texture/ImportConfirmDialog.vue'
 import ImportDropZone from '@/components/texture/ImportDropZone.vue'
+import ReplaceTextureDialog from '@/components/texture/ReplaceTextureDialog.vue'
 import TextureCard from '@/components/texture/TextureCard.vue'
 import { Progress } from '@/components/ui/progress'
 import Spinner from '@/components/ui/spinner/Spinner.vue'
+import { useAppView } from '@/composables/useAppView'
 import { useGlobalCommands } from '@/composables/useGlobalCommands'
 import { useTextureFilter } from '@/composables/useTextureFilter'
 import { useTextures } from '@/composables/useTextures'
@@ -73,8 +74,21 @@ const importMatched = ref<MatchedTexture[]>([])
 const importUnmatched = ref<UnmatchedFile[]>([])
 const isScanning = ref(false)
 const collapsedGroups = ref<Set<string>>(new Set())
-const bannerPickerOpen = ref(false)
-const bannerPickerTextures = ref<Texture[]>([])
+const replaceOpen = ref(false)
+const replaceTextures = ref<Texture[]>([])
+const replaceStartPath = ref<string | undefined>(undefined)
+const { comingBack, makeBannerFor } = useAppView()
+
+// A new banner is made on the Studio tab, which has the whole window, with a way back here.
+function handleCreate(texture: Texture) {
+  replaceOpen.value = false
+  makeBannerFor({
+    textureId: texture.id,
+    textureName: texture.name,
+    width: texture.width,
+    height: texture.height,
+  })
+}
 
 const categories = computed<TextureCategory[]>(() =>
   props.mod.modType === 'car' ? CAR_CATEGORIES : TRACK_CATEGORIES,
@@ -196,22 +210,30 @@ function handleApplyImport(matched: MatchedTexture[]) {
   applyReplacements(matched)
 }
 
-// Picking on a texture that is part of a multi-selection applies the banner to the whole selection.
-function handlePickBanner(id: string) {
+// Replacing a texture that is part of a multi-selection applies to the whole selection.
+function handleReplace(id: string, startPath?: string) {
   const picked = textures.value.find((t) => t.id === id)
   if (!picked) return
   const inSelection = selected.value.has(id) && selected.value.size > 1
   const rest = inSelection
     ? textures.value.filter((t) => selected.value.has(t.id) && t.id !== id)
     : []
-  bannerPickerTextures.value = [picked, ...rest]
-  bannerPickerOpen.value = true
+  replaceTextures.value = [picked, ...rest]
+  replaceStartPath.value = startPath
+  replaceOpen.value = true
 }
 
-function handleOpenBanners() {
+function handleReplaceSelected() {
   const first = textures.value.find((t) => selected.value.has(t.id))
-  if (first) handlePickBanner(first.id)
+  if (first) handleReplace(first.id)
 }
+
+// Back from the Studio: the same texture opens again, on the banner just made.
+watch(comingBack, (done) => {
+  if (!done) return
+  comingBack.value = undefined
+  handleReplace(done.textureId, done.savedPath)
+})
 
 async function handleOpenDetail(id: string) {
   const texture = textures.value.find((t) => t.id === id)
@@ -248,11 +270,13 @@ defineExpose({
   ImportDropZone,
   TextureCard,
   Progress,
-  BannerPickerDialog,
-  bannerPickerOpen,
-  bannerPickerTextures,
-  handlePickBanner,
-  handleOpenBanners,
+  ReplaceTextureDialog,
+  replaceOpen,
+  replaceTextures,
+  replaceStartPath,
+  handleCreate,
+  handleReplace,
+  handleReplaceSelected,
   handleOpenDetail,
   extractDialogOpen,
   importDialogOpen,
@@ -305,7 +329,7 @@ defineExpose({
       @select-all="handleSelectAll"
       @deselect-all="handleDeselectAll"
       @extract="extractDialogOpen = true"
-      @open-banners="handleOpenBanners"
+      @open-banners="handleReplaceSelected"
     />
 
     <!-- Texture grid -->
@@ -340,7 +364,7 @@ defineExpose({
             :density="density"
             @toggle-select="handleToggleSelect(texture.id)"
             @open-detail="handleOpenDetail(texture.id)"
-            @pick-banner="handlePickBanner(texture.id)"
+            @replace="handleReplace(texture.id)"
           />
         </div>
       </template>
@@ -369,11 +393,13 @@ defineExpose({
     @apply="handleApplyImport"
   />
 
-  <BannerPickerDialog
-    v-model:is-open="bannerPickerOpen"
-    :textures="bannerPickerTextures"
+  <ReplaceTextureDialog
+    v-model:is-open="replaceOpen"
+    :textures="replaceTextures"
     :mod-path="mod.path"
+    :start-path="replaceStartPath"
     @apply="handleApplyImport"
+    @create="handleCreate"
   />
 
   <ExtractDialog

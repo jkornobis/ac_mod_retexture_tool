@@ -22,7 +22,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::scan::scan_mod_folder,
             commands::banner_library::scan_banner_library,
+            commands::banner_library::save_banner_recipe,
+            commands::banner_library::load_banner_recipe,
+            commands::banner_library::default_banner_folder,
             commands::banner_render::render_banner,
+            commands::banner_render::detect_texture_boards,
+            commands::banner_cover::cover_sponsor,
+            commands::banner_cover::find_sign,
             commands::banner_flags::list_flag_presets,
             commands::banner_cache::keep_banner_render,
             commands::banner_cache::save_banner_to_library,

@@ -9,6 +9,7 @@ import RepackDialog from '@/components/repack/RepackDialog.vue'
 import CarPickerDialog from '@/components/test-in-game/CarPickerDialog.vue'
 import TestingOverlay from '@/components/test-in-game/TestingOverlay.vue'
 import Toaster from '@/components/ui/sonner/Toaster.vue'
+import { useAppView } from '@/composables/useAppView'
 import { useGlobalCommands } from '@/composables/useGlobalCommands'
 import { useLibrary } from '@/composables/useLibrary'
 import { useMod } from '@/composables/useMod'
@@ -18,6 +19,7 @@ import { useTextures } from '@/composables/useTextures'
 import { useTheme } from '@/composables/useTheme'
 import { showSaveDialog } from '@/lib/tauri'
 import type { TextureReplacementOpt } from '@/types/index'
+import BannerLibraryView from '@/views/BannerLibraryView.vue'
 import LibraryView from '@/views/LibraryView.vue'
 
 const { mod, loadMod, closeMod } = useMod()
@@ -42,6 +44,7 @@ const {
   selectLayout,
 } = useTestInGame()
 
+const { view, showLibrary, showTextures } = useAppView()
 const cmdPaletteOpen = ref(false)
 const repackOpen = ref(false)
 const repackOutputPath = ref('')
@@ -199,6 +202,10 @@ defineExpose({
   CarPickerDialog,
   TestingOverlay,
   LibraryView,
+  BannerLibraryView,
+  view,
+  showLibrary,
+  showTextures,
   Toaster,
   mod,
   loadMod,
@@ -238,25 +245,53 @@ defineExpose({
 
 <template>
   <div class="h-screen flex flex-col overflow-hidden">
-    <!-- Library (no mod loaded) -->
-    <LibraryView
-      v-if="!mod"
-      class="flex-1 min-h-0"
-      @open="handleOpenRecent"
-      @browse="handleBrowse"
-    />
+    <!-- The two main tabs: dressing a mod's textures, and the banners you keep for that -->
+    <nav class="flex h-9 shrink-0 items-end gap-1 border-b bg-card px-3" aria-label="Main">
+      <button
+        type="button"
+        class="app-tab -mb-px border-b-2 px-3 pb-1.5 text-[12.5px] font-medium"
+        :class="view === 'textures' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
+        :aria-current="view === 'textures' ? 'page' : undefined"
+        @click="showTextures()"
+      >
+        Textures
+      </button>
+      <button
+        type="button"
+        class="app-tab -mb-px border-b-2 px-3 pb-1.5 text-[12.5px] font-medium"
+        :class="view === 'library' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
+        :aria-current="view === 'library' ? 'page' : undefined"
+        @click="showLibrary()"
+      >
+        Banner Library
+      </button>
+    </nav>
 
-    <!-- Workspace (mod loaded) -->
-    <WorkspaceLayout
-      v-else
-      class="flex-1 min-h-0"
-      :mod="mod"
-      :textures="textures"
-      @repack="handleRepack"
-      @close="handleCmdAction('switch-mod')"
-      @open-cmd="cmdPaletteOpen = true"
-      @test-in-game="mod && openTestDialog(mod.path)"
-    />
+    <!-- Textures stay mounted when the library is shown, so nothing is lost by switching tabs -->
+    <div v-show="view === 'textures'" class="flex min-h-0 flex-1 flex-col">
+      <!-- Library (no mod loaded) -->
+      <LibraryView
+        v-if="!mod"
+        class="flex-1 min-h-0"
+        @open="handleOpenRecent"
+        @browse="handleBrowse"
+      />
+
+      <!-- Workspace (mod loaded) -->
+      <WorkspaceLayout
+        v-else
+        class="flex-1 min-h-0"
+        :mod="mod"
+        :textures="textures"
+        @repack="handleRepack"
+        @close="handleCmdAction('switch-mod')"
+        @open-cmd="cmdPaletteOpen = true"
+        @test-in-game="mod && openTestDialog(mod.path)"
+      />
+    </div>
+
+    <!-- Only mounted while showing, so the Studio never shares the screen with the picker dialog -->
+    <BannerLibraryView v-if="view === 'library'" class="min-h-0 flex-1" />
 
     <!-- Status bar (always visible) -->
     <StatusBar

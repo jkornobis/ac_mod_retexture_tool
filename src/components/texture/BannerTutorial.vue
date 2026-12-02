@@ -10,7 +10,7 @@ defineExpose({ XIcon, emit })
 
 <template>
   <p class="flex items-center justify-between gap-2 rounded border bg-muted/40 px-2 py-1 text-[11px]" role="note">
-    <span>Changes show instantly. Nothing is applied until you press Use.</span>
+    <span>Changes show instantly. Nothing is kept until you save.</span>
     <button type="button" class="p-0.5 hover:text-foreground" aria-label="Dismiss the hint" @click="emit('close')">
       <XIcon :size="12" />
     </button>

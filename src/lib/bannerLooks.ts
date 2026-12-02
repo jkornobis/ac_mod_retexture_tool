@@ -142,6 +142,39 @@ export const STEP_KEYS: Record<StepName, (keyof BannerSettings)[]> = {
   options: ['turn', 'keepStockTransparency'],
 }
 
+/** What a hidden step is called in the note that says it is in use. */
+export const HIDDEN_LABELS: Record<StepName, string> = {
+  background: 'Background',
+  flag: 'Flag or picture',
+  logo: 'Logo colour and placement',
+  cloth: 'Fabric folds',
+  options: 'Transparency and turning',
+}
+
+/** The look the settings make as they are, if any: every setting the look owns is the same. */
+export function lookMatching(settings: BannerSettings, looks: Look[]): Look | undefined {
+  return looks.find((look) =>
+    Object.entries(look.settings).every(([key, value]) => settings[key as keyof BannerSettings] === value),
+  )
+}
+
+/**
+ * The steps that are changed from a fresh banner but that the user cannot see in Quick mode.
+ * What a look made is not a surprise, so it is left out.
+ */
+export function hiddenInUse(
+  settings: BannerSettings,
+  defaults: BannerSettings,
+  looks: Look[],
+): StepName[] {
+  const explained = lookMatching(settings, looks) !== undefined
+  return (Object.keys(HIDDEN_LABELS) as StepName[]).filter((step) =>
+    STEP_KEYS[step]
+      .filter((key) => !(explained && LOOK_KEYS.includes(key)))
+      .some((key) => settings[key] !== defaults[key]),
+  )
+}
+
 /** The settings a look owns: the background, the cloth and the logo colour, never placement. */
 export const LOOK_KEYS: (keyof BannerSettings)[] = [
   ...STEP_KEYS.background,

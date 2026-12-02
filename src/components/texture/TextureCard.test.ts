@@ -113,13 +113,14 @@ describe('TextureCard', () => {
     expect(wrapper.emitted('open-detail')).toHaveLength(1)
   })
 
-  it('emits pick-banner without selecting when the banner button is clicked', async () => {
+  it('has one Replace button, which does not select the card', async () => {
     const wrapper = mount(TextureCard, {
       props: { texture: makeTexture(), isSelected: false },
     })
-    await wrapper.find('button[title="Pick a banner"]').trigger('click')
-    expect(wrapper.emitted('pick-banner')).toHaveLength(1)
+    await wrapper.find('button[title="Replace this texture"]').trigger('click')
+    expect(wrapper.emitted('replace')).toHaveLength(1)
     expect(wrapper.emitted('toggle-select')).toBeFalsy()
+    expect(wrapper.find('button[title="Cover a sponsor"]').exists()).toBe(false)
   })
 
   it('magnifier click does not emit toggle-select', async () => {

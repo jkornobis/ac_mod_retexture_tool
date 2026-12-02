@@ -13,7 +13,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'toggle-select': []
   'open-detail': []
-  'pick-banner': []
+  replace: []
 }>()
 
 const hasMismatch = computed(
@@ -54,9 +54,9 @@ function handleOpenDetail(e: MouseEvent) {
   emit('open-detail')
 }
 
-function handlePickBanner(e: MouseEvent) {
+function handleReplace(e: MouseEvent) {
   e.stopPropagation()
-  emit('pick-banner')
+  emit('replace')
 }
 
 defineExpose({
@@ -65,7 +65,7 @@ defineExpose({
   Loader2Icon,
   ZoomInIcon,
   props,
-  handlePickBanner,
+  handleReplace,
   hasMismatch,
   imgHeight,
   nameSize,
@@ -137,12 +137,12 @@ defineExpose({
       </div>
       <button
         type="button"
-        class="absolute bottom-1 left-1 bg-black/60 hover:bg-black/80 rounded p-1"
-        title="Pick a banner"
-        aria-label="Pick a banner"
-        @click="handlePickBanner"
+        class="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-1 text-[11px] font-medium text-white hover:bg-black/80"
+        title="Replace this texture"
+        @click="handleReplace"
       >
-        <ImagePlusIcon :size="14" class="text-white" />
+        <ImagePlusIcon :size="13" />
+        Replace
       </button>
       <button
         type="button"

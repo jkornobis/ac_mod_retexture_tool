@@ -1,12 +1,16 @@
 pub mod ac_detect;
 pub mod banner_cache;
 pub mod banner_cloth;
+pub mod banner_cover;
 pub mod banner_flags;
 pub mod banner_library;
 pub mod banner_lines;
+pub mod banner_parts;
 pub mod banner_pattern;
 pub mod banner_render;
+pub mod banner_sign;
 pub mod banner_tint;
+pub mod banner_wear;
 pub mod decode;
 pub mod enhance;
 pub mod extract;
@@ -20,7 +24,7 @@ pub use ac_detect::{detect_ac_install, list_ac_cars, list_ac_content, validate_a
 pub use banner_cache::{clear_banner_previews, keep_banner_render, save_banner_to_library};
 pub use banner_flags::list_flag_presets;
 pub use banner_library::scan_banner_library;
-pub use banner_render::render_banner;
+pub use banner_render::{detect_texture_boards, render_banner};
 pub use decode::{cancel_decode, decode_mod_textures};
 pub use extract::extract_textures;
 pub use import::scan_import_folder;

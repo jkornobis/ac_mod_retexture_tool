@@ -11,6 +11,8 @@ const props = defineProps<{
   error?: string
   /** How a tall texture is turned; it is shown lying flat while it is. */
   turn?: Turn
+  /** A lower ceiling for the picture, when something else needs the room. */
+  maxHeight?: string
 }>()
 
 const DEFAULT_SPLIT = 60
@@ -67,6 +69,7 @@ defineExpose({
         :height="texture.height"
         :split="split"
         :actual="actual"
+        :max-height="maxHeight"
         :dimmed="isOutOfDate && Boolean(previewUrl)"
         @exit="leaveActual"
       >

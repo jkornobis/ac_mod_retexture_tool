@@ -26,7 +26,7 @@ pub fn flags_dir() -> Result<PathBuf, BannerError> {
 }
 
 /// Where saved banners go when the user has not chosen a library folder of their own.
-fn default_library_dir() -> Result<PathBuf, BannerError> {
+pub fn default_library_dir() -> Result<PathBuf, BannerError> {
     Ok(root()?.join(LIBRARY_DIR))
 }
 
