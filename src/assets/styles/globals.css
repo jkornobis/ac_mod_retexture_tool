@@ -202,10 +202,21 @@
   background-color: #2b2b2b;
 }
 
-/* In the banner dialog a chosen button is also underlined, so colour is not the only cue. */
-.banner-dialog button[aria-pressed='true'] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* A chosen option: a raised neutral fill, a firm border and a tick. Blue is kept for the one
+   action that does something, so a choice is never mistaken for it. */
+.is-chosen,
+.banner-dialog button[aria-pressed='true']:not([data-swatch]),
+.banner-dialog button[role='tab'][aria-selected='true'] {
+  background-color: color-mix(in oklab, var(--foreground) 18%, var(--card));
+  border: 1px solid var(--foreground);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.is-chosen:not([data-swatch])::before,
+.banner-dialog button[aria-pressed='true']:not([data-swatch])::before {
+  content: '✓';
+  margin-right: 0.35em;
 }
 
 /* Option buttons that are not chosen stay readable on the dialog background: a tinted fill, a firm

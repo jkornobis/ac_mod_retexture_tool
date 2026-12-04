@@ -12,14 +12,14 @@ describe('BannerFolderBar', () => {
   it('asks to choose a folder, and explains what goes in it, on first run', () => {
     const wrapper = mountBar({ folder: undefined, bannerCount: 0 })
 
-    expect(wrapper.get('button').text()).toBe('Choose library folder')
+    expect(wrapper.get('button').text()).toBe('Choose folder')
     expect(wrapper.text()).toContain('Choose the folder that holds your banner images')
   })
 
   it('shows the current folder and offers to change it', () => {
     const wrapper = mountBar()
 
-    expect(wrapper.get('button').text()).toBe('Change library folder')
+    expect(wrapper.get('button').text()).toBe('Change folder')
     expect(wrapper.text()).toContain('/lib')
   })
 

@@ -51,7 +51,7 @@ defineExpose({
         :title="option.hint"
         :aria-pressed="settings.pattern === option.value"
         class="px-2 py-0.5 rounded border"
-        :class="settings.pattern === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
+        :class="settings.pattern === option.value ? 'is-chosen' : 'hover:border-primary'"
         @click="save({ pattern: option.value })"
       >
         {{ option.label }}

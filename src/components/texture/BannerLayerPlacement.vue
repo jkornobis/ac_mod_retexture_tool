@@ -91,7 +91,7 @@ defineExpose({
         :title="option.hint"
         :aria-pressed="fit === option.value"
         class="px-2 py-0.5 rounded border"
-        :class="fit === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
+        :class="fit === option.value ? 'is-chosen' : 'hover:border-primary'"
         @click="setFit(option.value)"
       >
         <BannerFitIcon :mode="option.value" class="mr-1 align-[-2px]" />{{ option.label }}

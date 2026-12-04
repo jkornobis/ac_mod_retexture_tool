@@ -74,7 +74,7 @@ defineExpose({
           :disabled="!settings.clothOn"
           :aria-pressed="settings.clothStyle === option.value"
           class="px-2 py-0.5 rounded border"
-          :class="settings.clothStyle === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
+          :class="settings.clothStyle === option.value ? 'is-chosen' : 'hover:border-primary'"
           @click="save({ clothStyle: option.value })"
         >
           {{ option.label }}

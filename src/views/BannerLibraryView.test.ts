@@ -102,6 +102,7 @@ describe('BannerLibraryView', () => {
     const wrapper = await mountLibrary()
 
     await wrapper.find('.library-new').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
     expect(wrapper.find('.studio-stub').exists()).toBe(true)
     expect(useAppView().libraryPage.value).toBe('studio')
 

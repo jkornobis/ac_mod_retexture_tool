@@ -30,6 +30,7 @@ const {
   chooseFolder,
   openRecipe,
   hasRecipe,
+  updateSettings,
 } = useBannerLibrary()
 
 const { backdropFor } = useLogoBackdrop()
@@ -73,6 +74,16 @@ async function makeVariant() {
   opened.value = undefined
   showStudio()
 }
+// A new banner starts with its logo in proportion: a round logo must not come out as an oval.
+async function startNewBanner() {
+  try {
+    await updateSettings({ fit: 'contain' })
+  } catch (err) {
+    console.error('Failed to save banner settings:', err)
+  }
+  showStudio()
+}
+
 function useOnTexture() {
   opened.value = undefined
   showTextures()
@@ -120,6 +131,7 @@ defineExpose({
   sheetOpen,
   openBanner,
   makeVariant,
+  startNewBanner,
   useOnTexture,
   wasRestored,
   backdropFor,
@@ -183,7 +195,7 @@ defineExpose({
         aria-label="Filter banners by name"
         class="w-56 rounded-md border bg-background px-2 py-1 text-xs"
       />
-      <Button size="sm" class="library-new" @click="showStudio()">
+      <Button size="sm" class="library-new" @click="startNewBanner()">
         <PlusIcon :size="14" />
         New banner
       </Button>

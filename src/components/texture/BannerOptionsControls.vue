@@ -49,7 +49,7 @@ defineExpose({ TURN_OPTIONS, settings, save, handleTransparencyChange })
           :aria-pressed="settings.turn === option.value"
           class="px-2 py-0.5 rounded border"
           :class="[
-            settings.turn === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary',
+            settings.turn === option.value ? 'is-chosen' : 'hover:border-primary',
             isTall ? '' : 'opacity-50',
           ]"
           @click="save({ turn: option.value })"

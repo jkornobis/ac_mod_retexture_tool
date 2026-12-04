@@ -53,7 +53,7 @@ defineExpose({
         role="tab"
         :aria-selected="settings.theme === tab.value"
         class="px-3 py-1 rounded border"
-        :class="settings.theme === tab.value ? 'bg-primary text-primary-foreground border-primary' : 'opacity-60 border-dashed hover:opacity-100'"
+        :class="settings.theme === tab.value ? 'is-chosen' : 'opacity-60 border-dashed hover:opacity-100'"
         @click="save({ theme: tab.value })"
       >
         {{ tab.label }}

@@ -31,7 +31,7 @@ defineExpose({ TURN_OPTIONS, settings, save })
       :title="option.hint"
       :aria-pressed="(settings.logoTurn ?? 'auto') === option.value"
       class="px-2 py-0.5 rounded border"
-      :class="(settings.logoTurn ?? 'auto') === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
+      :class="(settings.logoTurn ?? 'auto') === option.value ? 'is-chosen' : 'hover:border-primary'"
       @click="save({ logoTurn: option.value })"
     >
       {{ option.label }}

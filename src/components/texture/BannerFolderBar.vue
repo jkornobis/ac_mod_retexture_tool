@@ -18,12 +18,17 @@ defineExpose({ FolderOpenIcon, Button, emit })
 
 <template>
   <div class="space-y-2">
-    <div class="flex items-center gap-2">
-      <Button variant="outline" size="sm" @click="emit('choose')">
+    <div class="flex min-w-0 items-stretch gap-2">
+      <span
+        class="folder-path flex min-w-0 flex-1 items-center rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground"
+        :title="folder"
+      >
+        <span class="truncate">{{ folder ?? 'No folder chosen yet' }}</span>
+      </span>
+      <Button variant="secondary" size="sm" class="shrink-0 border border-primary/60" @click="emit('choose')">
         <FolderOpenIcon :size="14" />
-        {{ folder ? 'Change library folder' : 'Choose library folder' }}
+        {{ folder ? 'Change folder' : 'Choose folder' }}
       </Button>
-      <span class="text-[11px] text-muted-foreground font-mono truncate" :title="folder">{{ folder }}</span>
     </div>
 
     <p v-if="loadError" class="text-xs text-red-600">{{ loadError }}</p>

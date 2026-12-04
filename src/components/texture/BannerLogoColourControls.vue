@@ -38,7 +38,7 @@ defineExpose({ COLOR_OPTIONS, settings, save, chosen, pick })
       :title="option.hint"
       :aria-pressed="chosen === option.value"
       class="px-2 py-0.5 rounded border"
-      :class="chosen === option.value ? 'bg-primary text-primary-foreground border-primary' : 'hover:border-primary'"
+      :class="chosen === option.value ? 'is-chosen' : 'hover:border-primary'"
       @click="pick(option.value)"
     >
       {{ option.label }}

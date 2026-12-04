@@ -41,9 +41,7 @@ defineExpose({ DownloadIcon, FolderOpenIcon, Redo2Icon, Undo2Icon, Button, emit 
         <Redo2Icon :size="14" />
       </Button>
       <span class="flex-1" />
-      <button v-if="!noCancel" type="button" class="text-xs text-muted-foreground underline" @click="emit('cancel')">
-        Cancel
-      </button>
+      <Button v-if="!noCancel" size="sm" variant="ghost" @click="emit('cancel')">Cancel</Button>
       <Button size="sm" :variant="saveOnly ? 'default' : 'outline'" :disabled="!canApply" title="Keep this result in your banner library" @click="emit('save')">
         <DownloadIcon :size="14" />
         Save to library
