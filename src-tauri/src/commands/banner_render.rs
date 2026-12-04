@@ -339,7 +339,7 @@ fn aligned_offset(canvas: u32, size: u32, align: f64) -> i64 {
 
 /// Sizes the banner for the chosen fit and returns it with the offset where it sits on the canvas.
 /// An offset can be negative when the banner overflows; overlaying it trims what falls outside.
-fn place(
+pub(crate) fn place(
     art: &RgbaImage,
     (width, height): (u32, u32),
     fit: FitMode,

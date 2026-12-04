@@ -10,7 +10,7 @@ use tauri::State;
 use crate::commands::banner_cache::{previews_dir, prune_dir, PREVIEWS_KEPT};
 use crate::commands::banner_library::BannerError;
 use crate::commands::banner_parts::{detect_boards, Region};
-use crate::commands::banner_render::{load_stock, safe_name, StockSource};
+use crate::commands::banner_render::{load_stock, place, safe_name, FitMode, Placement, StockSource};
 use crate::commands::banner_sign::{see_through, sign_at, SeeThrough};
 use crate::commands::banner_tint::{tint, LogoColor};
 use crate::commands::banner_wear::{at_size, is_cutout, lay_dirt};
@@ -34,6 +34,29 @@ pub struct CoverPatch {
     /// The Studio's logo colours: as drawn, inverted or white.
     #[serde(default)]
     pub logo_color: LogoColor,
+    /// How a whole banner fills the box: stretched, kept whole inside it, or filling it with the
+    /// overflow cut off. The box is only a mask over the picture.
+    #[serde(default = "stretch")]
+    pub fit: FitMode,
+    /// Where the picture sits in the box when it does not fill it exactly: 0 is left or top,
+    /// 1 right or bottom.
+    #[serde(default = "middle")]
+    pub align_x: f64,
+    #[serde(default = "middle")]
+    pub align_y: f64,
+}
+
+fn stretch() -> FitMode {
+    FitMode::Stretch
+}
+
+fn middle() -> f64 {
+    0.5
+}
+
+/// Where a space left over round (or an overflow past) a picture is shared: `align` of it comes first.
+fn offset(space: u32, size: u32, align: f64) -> i64 {
+    ((f64::from(space) - f64::from(size)) * align.clamp(0.0, 1.0)).round() as i64
 }
 
 #[derive(Debug, Serialize)]
@@ -114,13 +137,18 @@ fn fitted(path: &str, patch: &CoverPatch, (w, h): (u32, u32)) -> Result<RgbaImag
     ))
 }
 
-/// A whole banner stretched to the box.
-fn stretched(path: &str, patch: &CoverPatch) -> Result<RgbaImage, BannerError> {
-    Ok(imageops::resize(
+/// A whole banner as the box shows it, with where it starts against the box's top left corner.
+/// That is negative when the banner overflows, since the box only masks it.
+fn stretched(path: &str, patch: &CoverPatch) -> Result<(RgbaImage, i64, i64), BannerError> {
+    Ok(place(
         &picture(path, patch.logo_color)?,
-        patch.region.width,
-        patch.region.height,
-        FilterType::Lanczos3,
+        (patch.region.width, patch.region.height),
+        patch.fit,
+        Placement {
+            align_x: patch.align_x,
+            align_y: patch.align_y,
+            scale: 1.0,
+        },
     ))
 }
 
@@ -144,12 +172,13 @@ fn block(patch: &CoverPatch, colour: [u8; 3]) -> Result<RgbaImage, BannerError> 
     let mut out = RgbaImage::from_pixel(w, h, Rgba([colour[0], colour[1], colour[2], 255]));
     match &patch.logo_path {
         Some(path) if patch.whole => {
-            imageops::overlay(&mut out, &stretched(path, patch)?, 0, 0);
+            let (art, dx, dy) = stretched(path, patch)?;
+            imageops::overlay(&mut out, &art, dx, dy);
         }
         Some(path) => {
             let art = fitted(path, patch, (w, h))?;
-            let dx = (i64::from(w) - i64::from(art.width())) / 2;
-            let dy = (i64::from(h) - i64::from(art.height())) / 2;
+            let dx = offset(w, art.width(), patch.align_x);
+            let dy = offset(h, art.height(), patch.align_y);
             imageops::overlay(&mut out, &art, dx, dy);
         }
         None => {}
@@ -196,19 +225,29 @@ fn swap_cutout(
         return Ok(());
     };
     let (art, left, top) = if patch.whole {
-        (stretched(path, patch)?, region.x, region.y)
+        let (art, dx, dy) = stretched(path, patch)?;
+        (art, i64::from(region.x) + dx, i64::from(region.y) + dy)
     } else {
         let place = spot.place;
         let art = fitted(path, patch, (place.width, place.height))?;
-        let left = place.x + (place.width - art.width().min(place.width)) / 2;
-        let top = place.y + (place.height - art.height().min(place.height)) / 2;
-        (art, left, top)
+        let dx = offset(place.width, art.width().min(place.width), patch.align_x);
+        let dy = offset(place.height, art.height().min(place.height), patch.align_y);
+        (art, i64::from(place.x) + dx, i64::from(place.y) + dy)
     };
+    let (box_left, box_top) = (i64::from(region.x), i64::from(region.y));
+    let (box_right, box_bottom) = (
+        box_left + i64::from(region.width),
+        box_top + i64::from(region.height),
+    );
     for (ax, ay, pixel) in art.enumerate_pixels() {
-        let (x, y) = (left + ax, top + ay);
-        let in_box = x < region.x + region.width && y < region.y + region.height;
-        if pixel.0[3] > 0 && in_box && !spot.kept[index(x - region.x, y - region.y)] {
-            canvas.put_pixel(x, y, *pixel);
+        let (x, y) = (left + i64::from(ax), top + i64::from(ay));
+        // The box is a mask: whatever of the picture falls outside it is left out.
+        let in_box = x >= box_left && y >= box_top && x < box_right && y < box_bottom;
+        if pixel.0[3] > 0
+            && in_box
+            && !spot.kept[index((x - box_left) as u32, (y - box_top) as u32)]
+        {
+            canvas.put_pixel(x as u32, y as u32, *pixel);
         }
     }
     Ok(())
@@ -362,6 +401,9 @@ mod tests {
             scale: 0.5,
             whole: false,
             logo_color: LogoColor::Original,
+            fit: FitMode::Stretch,
+            align_x: 0.5,
+            align_y: 0.5,
         }
     }
 
@@ -429,6 +471,55 @@ mod tests {
         assert_eq!(out.get_pixel(259, 139).0, [0, 255, 0, 253]);
         assert_eq!(out.get_pixel(39, 60), stock.get_pixel(39, 60));
         assert_eq!(out.get_pixel(260, 139), stock.get_pixel(260, 139));
+    }
+
+    #[test]
+    fn a_whole_banner_can_fill_the_box_and_be_moved_inside_it() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("banner.png");
+        // A banner twice as wide as the box: left half green, right half blue.
+        RgbaImage::from_fn(440, 80, |x, _| {
+            if x < 220 {
+                Rgba([0, 255, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 255])
+            }
+        })
+        .save(&path)
+        .unwrap();
+        let mut whole = patch(Some(path.to_string_lossy().into_owned()), None);
+        whole.whole = true;
+        whole.fit = FitMode::Cover;
+        let stock = wall();
+
+        whole.align_x = 0.0;
+        let left = cover_texture(&stock, None, &[whole.clone()]).unwrap().image;
+        whole.align_x = 1.0;
+        let right = cover_texture(&stock, None, &[whole]).unwrap().image;
+
+        // The box is only a mask: moving the banner shows another part of it.
+        assert_eq!(left.get_pixel(150, 100).0, [0, 255, 0, 253]);
+        assert_eq!(right.get_pixel(150, 100).0, [0, 0, 255, 253]);
+        assert_eq!(left.get_pixel(39, 100), stock.get_pixel(39, 100));
+        assert_eq!(right.get_pixel(260, 100), stock.get_pixel(260, 100));
+    }
+
+    #[test]
+    fn a_logo_can_be_moved_inside_its_block() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("logo.png");
+        RgbaImage::from_pixel(40, 40, Rgba([0, 255, 0, 255]))
+            .save(&path)
+            .unwrap();
+        let mut moved = patch(Some(path.to_string_lossy().into_owned()), Some("#000000"));
+        moved.align_x = 0.0;
+        moved.align_y = 0.0;
+
+        let out = cover_texture(&wall(), None, &[moved]).unwrap().image;
+
+        // Half of an 80 pixel tall box, pushed to its top left corner.
+        assert_eq!(out.get_pixel(45, 65).0, [0, 255, 0, 253]);
+        assert_eq!(out.get_pixel(150, 100).0, [0, 0, 0, 253]);
     }
 
     #[test]
