@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { toast } from 'vue-sonner'
+import { twinKey } from '@/lib/twins'
 import { loadModState, saveModState, textureStableKey } from '@/lib/replacementStore'
 import {
   cancelDecode,
@@ -152,8 +153,9 @@ export function useTextures() {
 
   function applyReplacements(matched: MatchedTexture[]) {
     const byId = new Map(matched.map((m) => [m.texture.id, m]))
+    const byTwin = new Map(matched.map((m) => [twinKey(m.texture), m]))
     textures.value = textures.value.map((t) => {
-      const match = byId.get(t.id)
+      const match = byId.get(t.id) ?? byTwin.get(twinKey(t))
       if (!match) return t
       return {
         ...t,
@@ -169,7 +171,10 @@ export function useTextures() {
   }
 
   function revertReplacement(id: string) {
-    textures.value = textures.value.map((t) => (t.id === id ? { ...t, replacement: undefined } : t))
+    const key = twinKey(textures.value.find((t) => t.id === id) ?? ({ id } as Texture))
+    textures.value = textures.value.map((t) =>
+      t.id === id || twinKey(t) === key ? { ...t, replacement: undefined } : t,
+    )
     persist().catch((err) => console.error('Failed to persist revert:', err))
   }
 

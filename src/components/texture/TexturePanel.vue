@@ -12,6 +12,7 @@ import { useAppView } from '@/composables/useAppView'
 import { useGlobalCommands } from '@/composables/useGlobalCommands'
 import { useTextureFilter } from '@/composables/useTextureFilter'
 import { useTextures } from '@/composables/useTextures'
+import { withoutTwins } from '@/lib/twins'
 import { openTexturePreviewWindow, scanImportFolder } from '@/lib/tauri'
 import type {
   MatchedTexture,
@@ -97,7 +98,7 @@ const categories = computed<TextureCategory[]>(() =>
 const tileWidth = computed(() => DENSITY_TILE_WIDTH[density.value] ?? 150)
 
 const groupedTextures = computed<TextureGroup[]>(() => {
-  const list = filteredTextures(activeCategory.value).filter((t) => {
+  const list = withoutTwins(filteredTextures(activeCategory.value)).filter((t) => {
     const matchesKn5 = activeKn5Group.value === 'all' || t.kn5File === activeKn5Group.value
     const matchesSearch =
       searchQuery.value === '' || t.name.toLowerCase().includes(searchQuery.value.toLowerCase())

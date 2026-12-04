@@ -14,6 +14,7 @@ import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { useTextureFilter } from '@/composables/useTextureFilter'
 import { normalizePath } from '@/lib/path'
+import { withoutTwins } from '@/lib/twins'
 import type { Mod, ModFile, SkinFolder, Texture } from '@/types/index'
 import ModTreeNodes from './ModTreeNodes.vue'
 
@@ -40,7 +41,7 @@ const openFolders = ref(new Set<string>())
 
 const kn5Groups = computed(() => {
   const map = new Map<string, { count: number; replacements: number }>()
-  for (const t of props.textures) {
+  for (const t of withoutTwins(props.textures)) {
     if (!t.kn5File) continue
     const entry = map.get(t.kn5File) ?? { count: 0, replacements: 0 }
     entry.count++
@@ -52,8 +53,8 @@ const kn5Groups = computed(() => {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 })
 
-const totalTextures = computed(() => props.textures.length)
-const totalReplacements = computed(() => props.textures.filter((t) => t.replacement).length)
+const totalTextures = computed(() => withoutTwins(props.textures).length)
+const totalReplacements = computed(() => withoutTwins(props.textures).filter((t) => t.replacement).length)
 
 function buildTree(modPath: string, files: ModFile[], skinFolders: SkinFolder[]): TreeNode[] {
   const base = normalizePath(modPath)
