@@ -6,6 +6,7 @@ import BannerGrid from '@/components/texture/BannerGrid.vue'
 import BannerLogoColourControls from '@/components/texture/BannerLogoColourControls.vue'
 import BannerWorkspace from '@/components/texture/BannerWorkspace.vue'
 import BannerPanSurface from '@/components/texture/BannerPanSurface.vue'
+import BannerPartsOverlay from '@/components/texture/BannerPartsOverlay.vue'
 import BannerParts from '@/components/texture/BannerParts.vue'
 import BannerPreview from '@/components/texture/BannerPreview.vue'
 import { Button } from '@/components/ui/button'
@@ -14,8 +15,8 @@ import { useBannerPreview } from '@/composables/useBannerPreview'
 import { useLogoBackdrop } from '@/composables/useLogoBackdrop'
 import { useTextures } from '@/composables/useTextures'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
-import { freeSpace, regionStyle } from '@/lib/bannerPan'
-import { sameRegion } from '@/lib/bannerParts'
+import { freeSpace } from '@/lib/bannerPan'
+import { type CutAxis, sameRegion } from '@/lib/bannerParts'
 import { previewReplacementImage } from '@/lib/tauri'
 import type {
   BannerEntry,
@@ -94,6 +95,7 @@ const isApplying = ref(false)
 
 const texture = computed(() => props.textures[0])
 const picked = ref<BannerEntry | undefined>(undefined)
+const cutMode = ref<'choose' | CutAxis>('choose')
 
 // A white logo would vanish on the usual white, so it starts on black.
 const colour = computed(() => {
@@ -392,6 +394,8 @@ defineExpose({
   BannerLogoColourControls,
   logoColor,
   BannerParts,
+  BannerPartsOverlay,
+  cutMode,
   BannerPreview,
   BannerWorkspace,
   Button,
@@ -422,7 +426,6 @@ defineExpose({
   placeBanner,
   BannerPanSurface,
   centreBanner,
-  regionStyle,
   selected,
   previewUrl,
   isRendering,
@@ -521,29 +524,33 @@ defineExpose({
               :align="{ x: alignX, y: alignY }"
               @change="placeBanner"
             >
-              <span
-                v-if="hasParts && part"
-                class="pointer-events-none absolute outline-2 outline-dashed outline-primary"
-                :style="regionStyle(part, texture)"
+              <BannerPartsOverlay
+                v-if="hasParts"
+                :size="texture"
+                :boards="boards"
+                :selected="part"
+                :kept="staged?.parts"
+                :mode="cutMode"
+                @select="pickPart($event)"
+                @cut="cutBoard"
               />
             </BannerPanSurface>
           </template>
         </BannerPreview>
         <p v-else class="text-xs text-muted-foreground">Choose the folder that holds your banners to see one here.</p>
 
-        <section v-if="hasParts && texture" class="space-y-2" aria-label="Sheet map">
-          <h3 class="text-sm font-semibold">Sheet map</h3>
-          <BannerParts
-            only="map"
-            :texture="texture"
-            :boards="boards"
-            :selected="part"
-            :kept="staged?.parts"
-            @select="pickPart($event)"
-            @cut="cutBoard"
-            @restore="restoreBoards"
-          />
-        </section>
+        <BannerParts
+          v-if="hasParts && texture"
+          v-model:cut-mode="cutMode"
+          only="cuts"
+          :texture="texture"
+          :boards="boards"
+          :selected="part"
+          :kept="staged?.parts"
+          @select="pickPart($event)"
+          @cut="cutBoard"
+          @restore="restoreBoards"
+        />
       </template>
 
       <template #options>

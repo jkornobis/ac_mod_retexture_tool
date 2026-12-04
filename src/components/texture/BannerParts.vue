@@ -11,7 +11,9 @@ const props = defineProps<{
   kept?: TextureRegion[]
   canKeep?: boolean
   /** Show only the slim bar (switch part, keep it) or only the sheet map; both when left out. */
-  only?: 'bar' | 'map'
+  only?: 'bar' | 'map' | 'cuts'
+  /** What a click on a part does, when the parts are drawn somewhere else, such as on the preview. */
+  cutMode?: 'choose' | CutAxis
 }>()
 
 const emit = defineEmits<{
@@ -21,11 +23,19 @@ const emit = defineEmits<{
   keep: []
   /** Leave this part as it is, dropping what was kept on it, and move on. */
   leave: []
+  'update:cutMode': [mode: 'choose' | CutAxis]
 }>()
 
 type Mode = 'choose' | CutAxis
 
-const mode = ref<Mode>('choose')
+const local = ref<Mode>('choose')
+const mode = computed<Mode>({
+  get: () => props.cutMode ?? local.value,
+  set: (value) => {
+    local.value = value
+    emit('update:cutMode', value)
+  },
+})
 const stage = ref<HTMLElement | null>(null)
 
 function isSelected(board: TextureRegion) {
@@ -148,7 +158,7 @@ defineExpose({ hint, isSelected, isKept, isLeft, toDress, onPlain, position, isL
     </div>
 
     <div
-      v-if="only !== 'bar'"
+      v-if="only !== 'bar' && only !== 'cuts'"
       ref="stage"
       class="relative w-full overflow-hidden rounded-md border bg-checkerboard"
       :class="mode === 'choose' ? 'cursor-pointer' : 'cursor-crosshair'"
