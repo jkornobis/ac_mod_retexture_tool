@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Texture } from '@/types/index'
 import BannerPreview from './BannerPreview.vue'
 
@@ -58,12 +58,30 @@ describe('BannerPreview', () => {
     expect(wrapper.get('button[aria-pressed]').text()).toContain('Fit to window')
   })
 
-  it('dims the picture while it is being redrawn, and says so', () => {
+  it('dims the picture and says so once a redraw turns out to be slow', async () => {
+    vi.useFakeTimers()
     const wrapper = mountPreview({ isRendering: true })
     const frame = wrapper.get('[data-divider]').element.parentElement as HTMLElement
 
+    await vi.advanceTimersByTimeAsync(300)
+
     expect(frame.style.opacity).toBe('0.55')
     expect(wrapper.text()).toContain('Updating')
+    vi.useRealTimers()
+  })
+
+  it('shows nothing for a redraw that is quick, so dragging does not flicker', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountPreview({ isRendering: true })
+    const frame = wrapper.get('[data-divider]').element.parentElement as HTMLElement
+
+    await vi.advanceTimersByTimeAsync(100)
+    await wrapper.setProps({ isRendering: false })
+    await vi.advanceTimersByTimeAsync(300)
+
+    expect(frame.style.opacity).toBe('1')
+    expect(wrapper.text()).not.toContain('Updating')
+    vi.useRealTimers()
   })
 
   it('keeps the last good picture beside an error and names it', () => {
@@ -74,8 +92,12 @@ describe('BannerPreview', () => {
     expect(wrapper.find('img[alt="New board.dds"]').exists()).toBe(true)
   })
 
-  it('shows a spinner while rendering', () => {
-    expect(mountPreview({ isRendering: true }).find('.animate-spin').exists()).toBe(true)
+  it('shows a spinner while a slow render is going on', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountPreview({ isRendering: true })
+    await vi.advanceTimersByTimeAsync(300)
+    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    vi.useRealTimers()
     expect(mountPreview().find('.animate-spin').exists()).toBe(false)
   })
 

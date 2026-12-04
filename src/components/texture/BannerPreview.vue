@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Loader2Icon, MaximizeIcon, MinimizeIcon } from 'lucide-vue-next'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { Texture, Turn } from '@/types/index'
 import BannerCompare from './BannerCompare.vue'
 
@@ -31,7 +31,23 @@ function leaveActual() {
 }
 
 // A picture that is being redrawn, or whose redraw failed, is not what the options now say.
-const isOutOfDate = computed(() => props.isRendering || props.error !== undefined)
+// A redraw that takes no time is not worth a warning: the dimming and the badge only appear when
+// it is slow, so dragging or a quick change never flickers.
+const SLOW_MS = 250
+const isSlow = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => props.isRendering,
+  (on) => {
+    clearTimeout(slowTimer)
+    isSlow.value = false
+    if (on) slowTimer = setTimeout(() => (isSlow.value = true), SLOW_MS)
+  },
+  { immediate: true },
+)
+onUnmounted(() => clearTimeout(slowTimer))
+
+const isOutOfDate = computed(() => isSlow.value || props.error !== undefined)
 // A turned flag is judged lying flat, but it sits upright in the game; show that too.
 const isUpright = computed(
   () => props.turn !== undefined && props.turn !== 'none' && props.texture.height > props.texture.width,
@@ -53,6 +69,7 @@ defineExpose({
   actual,
   toggle,
   leaveActual,
+  isSlow,
   isOutOfDate,
   isUpright,
   uprightPictures,
@@ -79,7 +96,7 @@ defineExpose({
       >
         <template #frame><slot name="frame" /></template>
         <span
-          v-if="isRendering"
+          v-if="isSlow"
           class="absolute top-2 right-2 flex items-center gap-1 rounded bg-background/80 px-2 py-0.5 text-[11px]"
           role="status"
         >
