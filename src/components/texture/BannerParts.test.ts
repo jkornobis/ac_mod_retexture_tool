@@ -172,7 +172,7 @@ describe('BannerParts picture and cuts', () => {
 })
 
 describe('BannerParts split in two', () => {
-  const only = (view: 'bar' | 'map') =>
+  const only = (view: 'bar') =>
     mount(BannerParts, {
       props: { texture, boards, selected: first, canKeep: true, only: view },
     })
@@ -188,15 +188,6 @@ describe('BannerParts split in two', () => {
 
     expect(wrapper.emitted('select')).toEqual([[second]])
     expect(wrapper.emitted('keep')).toHaveLength(1)
-  })
-
-  it('has a map with the cut tools and the advice, without the part steps', () => {
-    const wrapper = only('map')
-
-    expect(wrapper.find('img').exists()).toBe(true)
-    expect(wrapper.find('details').exists()).toBe(true)
-    expect(wrapper.find('.parts-step').exists()).toBe(false)
-    expect(wrapper.text()).toContain('only when you pick one')
   })
 
   it('can leave a part without a banner from the slim bar', async () => {

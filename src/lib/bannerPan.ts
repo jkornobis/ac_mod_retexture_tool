@@ -24,13 +24,3 @@ export function moved(align: number, free: number, delta: number): number {
   if (Math.abs(free) < 1) return align
   return Math.min(1, Math.max(0, align + delta / free))
 }
-
-/** A box of a texture as CSS percentages, to lay it over a picture of the texture. */
-export function regionStyle(region: Size & { x: number; y: number }, texture: Size) {
-  return {
-    left: `${(region.x / texture.width) * 100}%`,
-    top: `${(region.y / texture.height) * 100}%`,
-    width: `${(region.width / texture.width) * 100}%`,
-    height: `${(region.height / texture.height) * 100}%`,
-  }
-}

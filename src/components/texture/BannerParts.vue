@@ -10,8 +10,8 @@ const props = defineProps<{
   /** Boards already dressed and kept; the next one is added to them. */
   kept?: TextureRegion[]
   canKeep?: boolean
-  /** Show only the slim bar (switch part, keep it) or only the sheet map; both when left out. */
-  only?: 'bar' | 'map' | 'cuts'
+  /** Show only the slim bar (switch part, keep it) or only the cut tools; everything when left out. */
+  only?: 'bar' | 'cuts'
   /** What a click on a part does, when the parts are drawn somewhere else, such as on the preview. */
   cutMode?: 'choose' | CutAxis
 }>()
@@ -98,8 +98,6 @@ const hint = computed(() => {
   if (allKept.value) return 'All parts are kept. Press Use this banner to apply them.'
   if (onPlain.value)
     return 'This part looks plain, not a sign, so it stays as it is. Keep a banner on it only if you want one.'
-  if (props.only === 'map')
-    return 'A part gets a banner only when you pick one for it, then keep it. Dirt at the foot of a sign is kept.'
   return 'Dress this part, then keep it. A part you skip stays as it is. Dirt at the foot of a sign is kept.'
 })
 
@@ -192,8 +190,6 @@ defineExpose({ hint, isSelected, isKept, isLeft, toDress, onPlain, position, isL
       </button>
     </div>
 
-    <p v-if="only === 'map' && selected" class="text-xs text-muted-foreground">{{ hint }}</p>
-
     <div v-if="!only && selected && boards.length > 1" class="space-y-2 rounded-md border p-2" aria-label="Parts stepper" role="group">
       <div class="flex items-center justify-between gap-2">
         <p class="text-sm font-semibold" aria-live="polite">Part {{ position + 1 }} of {{ boards.length }}</p>
@@ -264,7 +260,7 @@ defineExpose({ hint, isSelected, isKept, isLeft, toDress, onPlain, position, isL
           type="button"
           class="rounded-md border px-2 py-0.5"
           :aria-pressed="mode === 'vertical'"
-          title="Cut a board in two, left and right"
+          title="Cut a part in two, left and right"
           @click="mode = 'vertical'"
         >
           Cut vertically
@@ -273,7 +269,7 @@ defineExpose({ hint, isSelected, isKept, isLeft, toDress, onPlain, position, isL
           type="button"
           class="rounded-md border px-2 py-0.5"
           :aria-pressed="mode === 'horizontal'"
-          title="Cut a board in two, top and bottom"
+          title="Cut a part in two, top and bottom"
           @click="mode = 'horizontal'"
         >
           Cut horizontally
