@@ -64,6 +64,9 @@ async function mountDialog() {
 
 const find = <T extends HTMLElement>(selector: string) => document.body.querySelector<T>(selector)
 
+/** The picture on top in the preview: the drawn cover once there is one, else the stock texture. */
+const lastPicture = () => [...document.body.querySelectorAll('.cover-preview img')].pop()?.getAttribute('src')
+
 function pointer(type: string, x: number, y: number) {
   const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
   find('.cover-stage')?.dispatchEvent(event)
@@ -93,7 +96,7 @@ describe('CoverSponsorPanel', () => {
     await mountDialog()
 
     expect(document.body.textContent).toContain('Click a sign on the picture, or drag a box')
-    expect(find('.cover-stage img')?.getAttribute('src')).toBe('data:stock')
+    expect(lastPicture()).toBe('data:stock')
     expect(find<HTMLButtonElement>('.cover-apply')?.disabled).toBe(true)
   })
 
@@ -102,7 +105,7 @@ describe('CoverSponsorPanel', () => {
 
     await dragBox()
 
-    expect(find('.cover-stage img')?.getAttribute('src')).toBe('data:/out/cover.png')
+    expect(lastPicture()).toBe('data:/out/cover.png')
     expect(find<HTMLInputElement>('.cover-colour')?.value).toBe('#8c1e29')
     const logo = [...document.body.querySelectorAll<HTMLButtonElement>('.cover-logo')].find((b) =>
       b.textContent?.includes('acme'),
@@ -124,7 +127,7 @@ describe('CoverSponsorPanel', () => {
     find<HTMLButtonElement>('.cover-remove')?.click()
     await flush()
 
-    expect(find('.cover-stage img')?.getAttribute('src')).toBe('data:stock')
+    expect(lastPicture()).toBe('data:stock')
     expect(find<HTMLButtonElement>('.cover-apply')?.disabled).toBe(true)
   })
 })

@@ -15,7 +15,7 @@ vi.mock('@/lib/tauri', () => ({
 }))
 
 import { coverSponsor, findSign, keepBannerRender, previewReplacementImage } from '@/lib/tauri'
-import { useCoverSponsor } from './useCoverSponsor'
+import { hasRememberedCover, useCoverSponsor } from './useCoverSponsor'
 
 const texture = {
   id: 't1',
@@ -117,6 +117,109 @@ describe('useCoverSponsor', () => {
 
     expect(cover.patches.value[0]).toMatchObject({ whole: true, logoColor: 'inverted' })
     expect(cover.patches.value[1]).toMatchObject({ whole: false, logoPath: '/lib/other.png' })
+  })
+
+  it('goes back and forward through boxes and changes, and a new change ends the forward steps', async () => {
+    const cover = setup()
+    draw(cover, [0, 0], [100, 50])
+    draw(cover, [200, 0], [300, 50])
+    cover.change({ color: '#111111' })
+    cover.change({ color: '#222222' })
+    await flush()
+
+    cover.undo()
+    expect(cover.patches.value).toHaveLength(2)
+    expect(cover.patches.value[1].color).toBeUndefined()
+    cover.undo()
+    expect(cover.patches.value).toHaveLength(1)
+    expect(cover.canRedo.value).toBe(true)
+
+    cover.redo()
+    expect(cover.patches.value).toHaveLength(2)
+
+    cover.change({ scale: 0.5 })
+    expect(cover.canRedo.value).toBe(false)
+    cover.undo()
+    cover.undo()
+    cover.undo()
+    expect(cover.patches.value).toEqual([])
+    expect(cover.canUndo.value).toBe(false)
+  })
+
+  it('brings the boxes back when a covered texture is opened again, drawn on the original', async () => {
+    const first = setup({ id: 'again' })
+    draw(first, [0, 0], [100, 50])
+    await flush()
+    const matched = await first.match()
+
+    const second = setup({
+      id: 'again',
+      replacement: { sourcePath: matched?.sourcePath ?? '', previewUrl: '', width: 2048, height: 1024 },
+    })
+    second.start()
+    await flush()
+
+    expect(hasRememberedCover({ ...texture, id: 'again', replacement: { sourcePath: matched?.sourcePath ?? '', previewUrl: '', width: 1, height: 1 } } as Texture)).toBe(true)
+    expect(second.patches.value).toHaveLength(1)
+    expect(second.fromOriginal.value).toBe(true)
+    draw(second, [200, 0], [300, 50])
+    expect(second.patches.value).toHaveLength(2)
+  })
+
+  it('moves and resizes the chosen box, as one undoable step each, and never leaves the texture', async () => {
+    const cover = setup()
+    draw(cover, [0, 0], [100, 50])
+    await flush()
+    const stage = at(0, 0).currentTarget
+    const held = (x: number, y: number) =>
+      ({ ...at(x, y), currentTarget: { ...stage, closest: () => stage, setPointerCapture: () => {} } }) as unknown as PointerEvent
+    const region = () => cover.patches.value[0].region
+
+    cover.startHold(held(50, 25), 'move')
+    cover.moveDrag(at(60, 35))
+    cover.endDrag(at(60, 35))
+    expect(region()).toEqual({ x: 40, y: 40, width: 400, height: 200 })
+
+    cover.startHold(held(110, 60), 'se')
+    cover.moveDrag(at(120, 70))
+    cover.endDrag(at(120, 70))
+    expect(region()).toEqual({ x: 40, y: 40, width: 440, height: 240 })
+
+    cover.startHold(held(10, 10), 'nw')
+    cover.moveDrag(at(0, 0))
+    cover.endDrag(at(0, 0))
+    expect(region()).toEqual({ x: 0, y: 0, width: 480, height: 280 })
+
+    cover.undo()
+    expect(region()).toEqual({ x: 40, y: 40, width: 440, height: 240 })
+    cover.undo()
+    cover.undo()
+    expect(region()).toEqual({ x: 0, y: 0, width: 400, height: 200 })
+  })
+
+  it('moves the picture inside its box, not the box, as one undoable step', async () => {
+    const { useBannerLibrary } = await import('./useBannerLibrary')
+    useBannerLibrary().banners.value = [
+      { id: 'wide', name: 'wide', path: '/lib/wide.png', width: 800, height: 100 },
+    ]
+    const cover = setup()
+    draw(cover, [0, 0], [100, 50])
+    cover.change({ whole: true, logoPath: '/lib/wide.png', fit: 'cover' })
+    await flush()
+    const stage = at(0, 0).currentTarget
+    const held = (x: number, y: number) =>
+      ({ ...at(x, y), currentTarget: { ...stage, closest: () => stage, setPointerCapture: () => {} } }) as unknown as PointerEvent
+    const region = { ...cover.patches.value[0].region }
+
+    expect(cover.canMoveInside.value).toBe(true)
+    cover.startHold(held(50, 25), 'inside')
+    cover.moveDrag(at(40, 25))
+    cover.endDrag(at(40, 25))
+
+    expect(cover.patches.value[0].region).toEqual(region)
+    expect(cover.patches.value[0].alignX).toBeGreaterThan(0.5)
+    cover.undo()
+    expect(cover.patches.value[0].alignX).toBeUndefined()
   })
 
   it('ignores a sliver', async () => {

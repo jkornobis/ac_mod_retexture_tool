@@ -91,15 +91,16 @@ afterEach(() => {
 })
 
 describe('ReplaceTextureDialog', () => {
-  it('opens on the library with the three choices', async () => {
+  it('opens on the whole texture, with the three places the banner can go', async () => {
     await mountDialog()
 
     expect(all('.replace-tab').map((b) => b.textContent?.trim())).toEqual([
-      'Use a library banner',
-      'Cover a sponsor only',
-      'Create a new banner',
+      'Whole texture',
+      'A part of it',
+      'My own box',
     ])
-    expect(tab('Use a library banner')?.getAttribute('aria-selected')).toBe('true')
+    expect(tab('Whole texture')?.getAttribute('aria-selected')).toBe('true')
+    expect(tab('A part of it')?.disabled).toBe(true)
     expect(document.body.textContent).toContain('acme')
   })
 
@@ -136,21 +137,21 @@ describe('ReplaceTextureDialog', () => {
 
   it('offers covering for one texture only, and not for a preview picture', async () => {
     await mountDialog([texture, { ...texture, id: 't2' }])
-    expect(tab('Cover a sponsor only')?.disabled).toBe(true)
+    expect(tab('My own box')?.disabled).toBe(true)
     expect(document.body.textContent).toContain('Use on 2 textures')
 
     wrappers.pop()?.unmount()
     await mountDialog([{ ...texture, category: 'preview' }])
-    expect(tab('Cover a sponsor only')?.disabled).toBe(true)
+    expect(tab('My own box')?.disabled).toBe(true)
   })
 
   it('shows the cover screen under its tab and keeps it when looking elsewhere', async () => {
     await mountDialog()
 
-    tab('Cover a sponsor only')?.click()
+    tab('My own box')?.click()
     await flush()
     expect(all('.cover-stage')).toHaveLength(1)
-    tab('Create a new banner')?.click()
+    tab('Whole texture')?.click()
     await flush()
     expect(all('.cover-stage')).toHaveLength(1)
   })
@@ -158,8 +159,6 @@ describe('ReplaceTextureDialog', () => {
   it('sends a new banner to the Studio for this texture', async () => {
     const wrapper = await mountDialog()
 
-    tab('Create a new banner')?.click()
-    await flush()
     all<HTMLButtonElement>('.replace-create')[0].click()
 
     expect(wrapper.emitted('create')?.[0]).toEqual([texture])
@@ -181,6 +180,18 @@ describe('ReplaceTextureDialog on a sheet with several parts', () => {
     vi.mocked(detectTextureBoards).mockResolvedValue([top, bottom])
     let kept = 0
     vi.mocked(keepBannerRender).mockImplementation(async () => `/kept/${++kept}.png`)
+  })
+
+  it('goes to the parts by itself when a sheet is found, and can still take the whole texture', async () => {
+    await mountDialog()
+    expect(tab('A part of it')?.getAttribute('aria-selected')).toBe('true')
+
+    tab('Whole texture')?.click()
+    await flush()
+
+    expect(tab('Whole texture')?.getAttribute('aria-selected')).toBe('true')
+    expect(lastRender()?.region).toBeUndefined()
+    expect(button('.replace-apply').disabled).toBe(false)
   })
 
   it('puts nothing on a part until a banner is picked, and a second click takes it off', async () => {

@@ -12,14 +12,17 @@ import BannerLogoStrip from '@/components/texture/BannerLogoStrip.vue'
 import BannerLogoDirection from '@/components/texture/BannerLogoDirection.vue'
 import BannerLooks from '@/components/texture/BannerLooks.vue'
 import BannerOptionsControls from '@/components/texture/BannerOptionsControls.vue'
+import BannerPanSurface from '@/components/texture/BannerPanSurface.vue'
 import BannerPreview from '@/components/texture/BannerPreview.vue'
 import BannerStep from '@/components/texture/BannerStep.vue'
+import BannerWorkspace from '@/components/texture/BannerWorkspace.vue'
 import BannerThemeControls from '@/components/texture/BannerThemeControls.vue'
 import BannerTutorial from '@/components/texture/BannerTutorial.vue'
 import { resetBannerHistory, useBannerLibrary } from '@/composables/useBannerLibrary'
 import { useBannerLooks } from '@/composables/useBannerLooks'
 import { useBannerPreview } from '@/composables/useBannerPreview'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
+import { freeSpace } from '@/lib/bannerPan'
 import { STEP_KEYS, type StepName } from '@/lib/bannerLooks'
 import type { BannerEntry, BannerSettings, Texture } from '@/types/index'
 
@@ -79,6 +82,27 @@ const canApply = computed(() => rendered.value !== undefined && !isRendering.val
 const isTall = computed(() => (texture.value?.height ?? 0) > (texture.value?.width ?? 0))
 // The flag is laid flat on a tall texture only when the user has not switched turning off.
 const effectiveTurn = computed(() => (isTall.value ? (settings.value.turn ?? 'none') : 'none'))
+
+// A turned flag is composed lying flat, and that is the picture the logo is dragged on.
+const composed = computed(() => {
+  const tex = texture.value
+  if (!tex) return undefined
+  return effectiveTurn.value !== 'none' && isTall.value
+    ? { width: tex.height, height: tex.width }
+    : { width: tex.width, height: tex.height }
+})
+const room = computed(() => {
+  const logo = selected.value
+  const size = composed.value
+  if (!logo || !size) return { x: 0, y: 0 }
+  return freeSpace(logo, size, settings.value.fit, settings.value.scalePercent / 100)
+})
+
+function placeLogo(x: number, y: number) {
+  updateSettings({ alignX: x, alignY: y }).catch((err) =>
+    console.error('Failed to save banner settings:', err),
+  )
+}
 
 const STUDIO_SIZES = [
   { label: 'Wide', width: 2048, height: 256 },
@@ -206,6 +230,7 @@ defineExpose({
   BannerOptionsControls,
   BannerBackgroundControls,
   BannerThemeControls,
+  BannerWorkspace,
   BannerTutorial,
   BannerActions,
   BannerClothControls,
@@ -229,6 +254,10 @@ defineExpose({
   error,
   canApply,
   STUDIO_SIZES,
+  composed,
+  room,
+  placeLogo,
+  BannerPanSurface,
   applyError,
   handleChooseFolder,
   handleSave,
@@ -267,8 +296,8 @@ defineExpose({
 
     <BannerTutorial v-if="showHint" @close="closeHint" />
 
-    <div class="grid flex-1 min-h-0 gap-4 overflow-y-auto md:overflow-hidden md:grid-cols-[340px_minmax(0,1fr)]">
-      <div class="space-y-2 min-w-0 md:min-h-0 md:overflow-y-auto md:pr-1">
+    <BannerWorkspace>
+      <template #options>
         <div class="space-y-1" role="group" aria-label="Size of the banner">
           <p class="text-xs text-muted-foreground">Size to design it at</p>
           <div class="flex flex-wrap gap-1">
@@ -365,8 +394,8 @@ defineExpose({
         >
           <BannerOptionsControls :is-tall="isTall" />
         </BannerStep>
-      </div>
-      <div class="min-w-0 md:min-h-0 md:overflow-y-auto" aria-label="Preview">
+      </template>
+      <template #preview>
         <BannerPreview
           v-if="texture && selected"
           :texture="texture"
@@ -374,7 +403,21 @@ defineExpose({
           :is-rendering="isRendering"
           :error="error ?? applyError"
           :turn="effectiveTurn"
-        />
+          max-height="min(72vh, 900px)"
+        >
+          <template #frame>
+            <BannerPanSurface
+              v-if="composed"
+              :size="composed"
+              :room="room"
+              :align="{ x: settings.alignX, y: settings.alignY }"
+              @change="placeLogo"
+            />
+          </template>
+        </BannerPreview>
+        <p v-if="selected && settings.fit !== 'stretch'" class="mt-1 text-[11px] text-muted-foreground">
+          Drag the picture to move the logo.
+        </p>
         <p v-else class="text-xs text-muted-foreground">Add a logo folder to see your banner here.</p>
         <BannerLogoStrip
           v-if="texture && selected"
@@ -386,8 +429,8 @@ defineExpose({
           :fit="settings.fit"
           @select="pickLogo($event)"
         />
-      </div>
-    </div>
+      </template>
+    </BannerWorkspace>
 
     <BannerActions
       :can-apply="canApply"

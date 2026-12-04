@@ -173,6 +173,7 @@ defineExpose({
         :style="{ left: `${split}%` }"
         data-divider
       />
+      <slot name="frame" />
     </div>
     <slot />
   </div>

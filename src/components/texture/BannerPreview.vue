@@ -13,11 +13,15 @@ const props = defineProps<{
   turn?: Turn
   /** A lower ceiling for the picture, when something else needs the room. */
   maxHeight?: string
+  /** Leave out the real-pixel view, for a picture that is drawn on. */
+  noActual?: boolean
+  /** Where the New/Current divider starts; 100 shows only the new picture. */
+  defaultSplit?: number
 }>()
 
 const DEFAULT_SPLIT = 60
 
-const split = ref(DEFAULT_SPLIT)
+const split = ref(props.defaultSplit ?? DEFAULT_SPLIT)
 const toggle = ref<HTMLButtonElement | null>(null)
 const actual = ref(false)
 
@@ -73,6 +77,7 @@ defineExpose({
         :dimmed="isOutOfDate && Boolean(previewUrl)"
         @exit="leaveActual"
       >
+        <template #frame><slot name="frame" /></template>
         <span
           v-if="isRendering"
           class="absolute top-2 right-2 flex items-center gap-1 rounded bg-background/80 px-2 py-0.5 text-[11px]"
@@ -85,6 +90,7 @@ defineExpose({
       <figcaption class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
         <span>New, at {{ texture.width }}×{{ texture.height }}</span>
         <button
+          v-if="!noActual"
           ref="toggle"
           type="button"
           class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 hover:border-primary"

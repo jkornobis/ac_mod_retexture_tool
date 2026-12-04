@@ -21,6 +21,12 @@ export function stretchLevel(percent: number): StretchLevel {
   return percent <= STRETCH_MAX_PERCENT ? 'ok' : 'heavy'
 }
 
+export const LEVEL_CLASS: Record<StretchLevel, string> = {
+  good: 'text-emerald-600 dark:text-emerald-400',
+  ok: 'text-amber-600 dark:text-amber-400',
+  heavy: 'text-red-600 dark:text-red-400',
+}
+
 const PERCENT = 100
 
 /** Share of the texture the banner cannot use when its shape is kept (empty for contain, cropped for cover). */

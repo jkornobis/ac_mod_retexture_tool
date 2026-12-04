@@ -167,8 +167,9 @@ export interface BannerSettings {
   lastLogoId: string | null
   /** The first-run tutorial in the picker has been dismissed. */
   tutorialSeen: boolean
-  alignX: Anchor
-  alignY: Anchor
+  /** 0 is left or top, 1 right or bottom: anywhere between, as it is dragged. */
+  alignX: number
+  alignY: number
   /** Percent of the fitted size. */
   scalePercent: number
   keepStockTransparency: boolean
@@ -217,6 +218,11 @@ export interface CoverPatch {
   whole?: boolean
   /** The Studio's logo colours; left out, the logo is as drawn. */
   logoColor?: LogoColor
+  /** How a whole banner fills the box; left out, it is stretched. The box only masks it. */
+  fit?: FitMode
+  /** Where the picture sits in the box, 0 left or top to 1 right or bottom; left out, the middle. */
+  alignX?: number
+  alignY?: number
 }
 
 export interface CoveredTexture {

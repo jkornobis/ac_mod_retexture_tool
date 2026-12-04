@@ -2,23 +2,18 @@
 import { ref } from 'vue'
 import BannerCard from '@/components/texture/BannerCard.vue'
 import { useLogoBackdrop } from '@/composables/useLogoBackdrop'
-import { fitLabel, type StretchLevel } from '@/lib/bannerFit'
+import { fitLabel, LEVEL_CLASS } from '@/lib/bannerFit'
 import { nextGridIndex } from '@/lib/gridNavigation'
-import type { BannerEntry, FitMode, Texture } from '@/types/index'
+import type { BannerEntry, FitMode } from '@/types/index'
 
 const GRID_COLUMNS = 4
-
-const LEVEL_CLASS: Record<StretchLevel, string> = {
-  good: 'text-emerald-600 dark:text-emerald-400',
-  ok: 'text-amber-600 dark:text-amber-400',
-  heavy: 'text-red-600 dark:text-red-400',
-}
 
 const props = defineProps<{
   banners: BannerEntry[]
   thumbnails: Record<string, string>
   selectedId?: string
-  texture: Texture
+  /** What the banners are fitted to: the texture, or the part of it being filled. */
+  texture: { width: number; height: number }
   fit: FitMode
   /** Large cards that fill the space, as in the Banner Library. */
   large?: boolean

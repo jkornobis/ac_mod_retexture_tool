@@ -4,6 +4,8 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import BannerFolderBar from '@/components/texture/BannerFolderBar.vue'
 import BannerGrid from '@/components/texture/BannerGrid.vue'
 import BannerLogoColourControls from '@/components/texture/BannerLogoColourControls.vue'
+import BannerWorkspace from '@/components/texture/BannerWorkspace.vue'
+import BannerPanSurface from '@/components/texture/BannerPanSurface.vue'
 import BannerParts from '@/components/texture/BannerParts.vue'
 import BannerPreview from '@/components/texture/BannerPreview.vue'
 import { Button } from '@/components/ui/button'
@@ -12,6 +14,7 @@ import { useBannerPreview } from '@/composables/useBannerPreview'
 import { useLogoBackdrop } from '@/composables/useLogoBackdrop'
 import { useTextures } from '@/composables/useTextures'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
+import { freeSpace, regionStyle } from '@/lib/bannerPan'
 import { sameRegion } from '@/lib/bannerParts'
 import { previewReplacementImage } from '@/lib/tauri'
 import type {
@@ -31,11 +34,15 @@ const props = defineProps<{
   modPath: string
   /** A banner to start on, such as the one just made in the Studio. */
   startPath?: string
+  /** Where the banner goes: all of the texture, or one part of a sheet that holds several signs. */
+  area?: 'whole' | 'part'
 }>()
 
 const emit = defineEmits<{
   apply: [matched: MatchedTexture[]]
   cancel: []
+  /** Make a new banner in the Studio, at this texture's size. */
+  create: []
 }>()
 
 const FITS: { value: FitMode; label: string }[] = [
@@ -77,6 +84,10 @@ const fit = ref<FitMode>('stretch')
 const chosenColour = ref<string | undefined>(undefined)
 const keepSeeThrough = ref(true)
 const logoColor = ref<LogoColor>('original')
+// Where the banner sits in the space it fills, and its size: the part or texture is only a mask.
+const alignX = ref(0.5)
+const alignY = ref(0.5)
+const sizePercent = ref(100)
 const query = ref('')
 const applyError = ref<string | undefined>(undefined)
 const isApplying = ref(false)
@@ -101,6 +112,9 @@ const colour = computed(() => {
 const look = computed<BannerSettings>(() => ({
   ...DEFAULT_BANNER_SETTINGS,
   fit: fit.value,
+  alignX: alignX.value,
+  alignY: alignY.value,
+  scalePercent: sizePercent.value,
   logoColor: logoColor.value,
   backdrop: colour.value,
   keepStockTransparency: keepSeeThrough.value,
@@ -118,7 +132,28 @@ const shown = computed(() => {
   const wanted = query.value.trim().toLowerCase()
   return wanted ? ranked.value.filter((b) => b.name.toLowerCase().includes(wanted)) : ranked.value
 })
-const hasParts = computed(() => props.textures.length === 1 && boards.value.length > 1)
+const isPart = computed(() => (props.area ?? 'part') === 'part')
+const hasParts = computed(
+  () => props.textures.length === 1 && boards.value.length > 1 && isPart.value,
+)
+// What the banner is fitted to: the part being filled, else the whole texture.
+const fitTarget = computed(() => (hasParts.value && part.value ? part.value : texture.value))
+const room = computed(() => {
+  const banner = selected.value
+  const target = fitTarget.value
+  if (!banner || !target) return { x: 0, y: 0 }
+  return freeSpace(banner, target, fit.value, sizePercent.value / 100)
+})
+function placeBanner(x: number, y: number) {
+  alignX.value = x
+  alignY.value = y
+}
+
+function centreBanner() {
+  alignX.value = 0.5
+  alignY.value = 0.5
+}
+
 const isCutout = computed(() => cutoutId.value === texture.value?.id)
 const onlyKept = computed(() => hasParts.value && !selected.value && !!staged.value)
 const canApply = computed(
@@ -134,17 +169,35 @@ const samePath = (a: string, b: string) => slashed(a) === slashed(b)
 
 // A whole texture is never previewed empty: the banner just made, else the one used last, else
 // the closest. On a sheet with several parts nothing goes on a part until it is picked.
+function autoPick(list: BannerEntry[]) {
+  if (selected.value || list.length === 0 || hasParts.value) return
+  const wanted = props.startPath
+  selected.value =
+    (wanted ? list.find((b) => samePath(b.path, wanted)) : undefined) ??
+    list.find((b) => b.id === settings.value.lastLogoId) ??
+    list[0]
+}
+watch(ranked, autoPick, { immediate: true })
+
+/** Goes to the first sign of a sheet, with nothing on it until a banner is picked. */
+function enterPart() {
+  if (boards.value.length <= 1) return
+  clear()
+  part.value = boards.value.find((b) => !b.plain) ?? boards.value[0]
+}
+
+// Switching between the whole texture and a part starts that area afresh.
 watch(
-  ranked,
-  (list) => {
-    if (selected.value || list.length === 0 || hasParts.value) return
-    const wanted = props.startPath
-    selected.value =
-      (wanted ? list.find((b) => samePath(b.path, wanted)) : undefined) ??
-      list.find((b) => b.id === settings.value.lastLogoId) ??
-      list[0]
+  () => props.area,
+  () => {
+    if (isPart.value) {
+      enterPart()
+      return
+    }
+    part.value = undefined
+    clear()
+    autoPick(ranked.value)
   },
-  { immediate: true },
 )
 
 /** What was kept on each part, so that one can be taken off again and a part shows its own. */
@@ -187,6 +240,7 @@ function pick(banner: BannerEntry) {
   selected.value = banner
   chosenColour.value = undefined
   logoColor.value = 'original'
+  centreBanner()
   updateSettings({ lastLogoId: banner.id }).catch((err) =>
     console.error('Failed to save banner settings:', err),
   )
@@ -202,6 +256,9 @@ function pickPart(region: TextureRegion | undefined) {
   fit.value = kept.look.fit
   logoColor.value = kept.look.logoColor
   chosenColour.value = kept.look.backdrop
+  alignX.value = kept.look.alignX
+  alignY.value = kept.look.alignY
+  sizePercent.value = kept.look.scalePercent
   keepSeeThrough.value = kept.look.keepStockTransparency
   selected.value = kept.banner
 }
@@ -314,8 +371,8 @@ onMounted(() => {
   if (!texture.value || props.textures.length !== 1) return
   findBoards(texture.value, props.modPath, modTextures.value)
     .then(() => {
-      // A sheet that packs several signs starts on its first one.
-      if (boards.value.length <= 1) return
+      // A sheet that packs several signs starts on its first one, when parts are what was asked for.
+      if (boards.value.length <= 1 || !isPart.value) return
       // Only a banner just made in the Studio is already on the first part.
       if (!props.startPath) clear()
       part.value = boards.value.find((b) => !b.plain) ?? boards.value[0]
@@ -336,6 +393,7 @@ defineExpose({
   logoColor,
   BannerParts,
   BannerPreview,
+  BannerWorkspace,
   Button,
   FITS,
   folder,
@@ -356,6 +414,15 @@ defineExpose({
   query,
   applyError,
   texture,
+  fitTarget,
+  alignX,
+  alignY,
+  sizePercent,
+  room,
+  placeBanner,
+  BannerPanSurface,
+  centreBanner,
+  regionStyle,
   selected,
   previewUrl,
   isRendering,
@@ -378,8 +445,8 @@ defineExpose({
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <div class="grid min-h-0 flex-1 gap-4 overflow-y-auto md:overflow-hidden md:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]">
-      <div class="flex min-h-0 min-w-0 flex-col gap-2">
+    <BannerWorkspace wide>
+      <template #list>
         <div class="flex flex-wrap items-center gap-3">
           <BannerFolderBar
             :folder="folder"
@@ -389,6 +456,15 @@ defineExpose({
             @choose="handleChooseFolder"
           />
           <span class="flex-1" />
+          <Button
+            size="sm"
+            variant="outline"
+            class="replace-create"
+            title="Design a new banner in the Studio, at this texture's size"
+            @click="emit('create')"
+          >
+            New banner
+          </Button>
           <input
             v-if="banners.length"
             v-model="query"
@@ -406,14 +482,14 @@ defineExpose({
           :banners="shown"
           :thumbnails="thumbnails"
           :selected-id="selected?.id"
-          :texture="texture"
+          :texture="fitTarget ?? texture"
           :fit="fit"
           @select="pick($event)"
         />
-      </div>
+      </template>
 
-      <div class="flex min-w-0 flex-col gap-3 md:min-h-0 md:overflow-y-auto md:pr-1">
-        <!-- The bar stays in sight while the column scrolls, so a part is never hunted for. -->
+      <template #preview>
+        <!-- The bar stays in sight while the picture scrolls, so a part is never hunted for. -->
         <div v-if="hasParts && texture" class="sticky top-0 z-10 bg-background">
           <BannerParts
             only="bar"
@@ -437,9 +513,40 @@ defineExpose({
           :preview-url="shownUrl"
           :is-rendering="isRendering"
           :error="error ?? applyError"
-        />
+        >
+          <template #frame>
+            <BannerPanSurface
+              :size="texture"
+              :room="room"
+              :align="{ x: alignX, y: alignY }"
+              @change="placeBanner"
+            >
+              <span
+                v-if="hasParts && part"
+                class="pointer-events-none absolute outline-2 outline-dashed outline-primary"
+                :style="regionStyle(part, texture)"
+              />
+            </BannerPanSurface>
+          </template>
+        </BannerPreview>
         <p v-else class="text-xs text-muted-foreground">Choose the folder that holds your banners to see one here.</p>
 
+        <section v-if="hasParts && texture" class="space-y-2" aria-label="Sheet map">
+          <h3 class="text-sm font-semibold">Sheet map</h3>
+          <BannerParts
+            only="map"
+            :texture="texture"
+            :boards="boards"
+            :selected="part"
+            :kept="staged?.parts"
+            @select="pickPart($event)"
+            @cut="cutBoard"
+            @restore="restoreBoards"
+          />
+        </section>
+      </template>
+
+      <template #options>
         <div class="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="How the banner fits">
           <span class="text-muted-foreground">Fit</span>
           <button
@@ -447,7 +554,7 @@ defineExpose({
             :key="option.value"
             type="button"
             class="replace-fit rounded-md border px-2 py-0.5"
-            :class="fit === option.value ? 'bg-primary text-primary-foreground' : ''"
+            :class="fit === option.value ? 'is-chosen' : ''"
             :aria-pressed="fit === option.value"
             @click="fit = option.value"
           >
@@ -463,6 +570,15 @@ defineExpose({
             />
           </label>
         </div>
+        <div v-if="fit !== 'stretch'" class="replace-place flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Place the banner">
+          <span class="text-muted-foreground">{{ hasParts ? 'Drag the picture to move the banner inside this part.' : 'Drag the picture to move the banner.' }}</span>
+          <label class="flex items-center gap-1.5">
+            Size
+            <input v-model.number="sizePercent" type="range" min="50" max="300" step="5" class="replace-size" aria-label="Size of the banner" />
+            <span class="w-9 tabular-nums">{{ sizePercent }}%</span>
+          </label>
+          <button type="button" class="replace-centre rounded border px-2 py-0.5" :disabled="alignX === 0.5 && alignY === 0.5 && sizePercent === 100" @click="centreBanner(); sizePercent = 100">Centre</button>
+        </div>
         <BannerLogoColourControls v-model="logoColor" class="text-xs" />
         <label class="flex items-center gap-1.5 text-xs">
           <input v-model="keepSeeThrough" type="checkbox" />
@@ -476,25 +592,11 @@ defineExpose({
             Keep the old shape instead
           </label>
         </div>
-
-        <section v-if="hasParts && texture" class="space-y-2" aria-label="Sheet map">
-          <h3 class="text-sm font-semibold">Sheet map</h3>
-          <BannerParts
-            only="map"
-            :texture="texture"
-            :boards="boards"
-            :selected="part"
-            :kept="staged?.parts"
-            @select="pickPart($event)"
-            @cut="cutBoard"
-            @restore="restoreBoards"
-          />
-        </section>
-      </div>
-    </div>
+      </template>
+    </BannerWorkspace>
 
     <div class="flex items-center justify-end gap-3">
-      <button type="button" class="text-xs text-muted-foreground underline" @click="emit('cancel')">Cancel</button>
+      <Button size="sm" variant="ghost" @click="emit('cancel')">Cancel</Button>
       <Button size="sm" class="replace-apply" :disabled="!canApply" @click="handleApply">
         {{ textures.length > 1 ? `Use on ${textures.length} textures` : onlyKept ? 'Use the kept parts' : 'Use this banner' }}
       </Button>

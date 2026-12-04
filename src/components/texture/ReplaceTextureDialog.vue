@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import CoverSponsorPanel from '@/components/texture/CoverSponsorPanel.vue'
 import ReplaceWithBanner from '@/components/texture/ReplaceWithBanner.vue'
-import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -10,9 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useBannerLibrary } from '@/composables/useBannerLibrary'
+import { hasRememberedCover } from '@/composables/useCoverSponsor'
 import type { MatchedTexture, Texture } from '@/types/index'
 
-/** The one way to replace a texture: use a library banner, cover a sponsor, or make a new one. */
+/** The one way to replace a texture: say where the picture goes, then pick it and place it. */
 const props = defineProps<{
   isOpen: boolean
   /** The first is the one shown; with several, a library banner goes on all of them. */
@@ -28,9 +29,18 @@ const emit = defineEmits<{
   create: [texture: Texture]
 }>()
 
-type Tab = 'library' | 'cover' | 'create'
+type Tab = 'whole' | 'part' | 'box'
 
-const tab = ref<Tab>('library')
+const tab = ref<Tab>('whole')
+// A sheet found by the library goes to its parts, unless the user has already chosen.
+const chosen = ref(false)
+const { boards } = useBannerLibrary()
+const hasSheet = computed(() => props.textures.length === 1 && boards.value.length > 1)
+const partBlocked = computed(() => {
+  if (props.textures.length > 1) return 'A part works on one texture at a time.'
+  if (!hasSheet.value) return 'This texture does not hold several signs.'
+  return undefined
+})
 
 const open = computed({
   get: () => props.isOpen,
@@ -44,20 +54,35 @@ const coverBlocked = computed(() => {
 })
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'library', label: 'Use a library banner' },
-  { value: 'cover', label: 'Cover a sponsor only' },
-  { value: 'create', label: 'Create a new banner' },
+  { value: 'whole', label: 'Whole texture' },
+  { value: 'part', label: 'A part of it' },
+  { value: 'box', label: 'My own box' },
 ]
+
+const blockedReason = (value: Tab) =>
+  value === 'box' ? coverBlocked.value : value === 'part' ? partBlocked.value : undefined
+
+function choose(value: Tab) {
+  chosen.value = true
+  tab.value = value
+}
+
+watch(hasSheet, (found) => {
+  if (found && !chosen.value && tab.value === 'whole') tab.value = 'part'
+})
 
 // Covers already drawn must survive a look at another tab, so the panel stays once it was opened.
 const coverVisited = ref(false)
 watch(tab, (value) => {
-  if (value === 'cover') coverVisited.value = true
+  if (value === 'box') coverVisited.value = true
 })
 watch(open, (value) => {
   if (!value) return
-  tab.value = 'library'
-  coverVisited.value = false
+  // A texture covered before opens on its boxes, so a forgotten one can be added.
+  const again = props.textures.length === 1 && hasRememberedCover(texture.value)
+  tab.value = again ? 'box' : 'whole'
+  chosen.value = again
+  coverVisited.value = again
 })
 
 const title = computed(() =>
@@ -79,13 +104,15 @@ function apply(matched: MatchedTexture[]) {
 defineExpose({
   CoverSponsorPanel,
   ReplaceWithBanner,
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   TABS,
+  blockedReason,
+  choose,
+  hasSheet,
   tab,
   open,
   texture,
@@ -106,18 +133,18 @@ defineExpose({
         <DialogDescription class="text-xs">{{ description }}</DialogDescription>
       </DialogHeader>
 
-      <div class="flex gap-1 border-b pb-2" role="tablist" aria-label="How to replace it">
+      <div class="flex gap-1 border-b pb-2" role="tablist" aria-label="Where the picture goes">
         <button
           v-for="item in TABS"
           :key="item.value"
           type="button"
           role="tab"
           class="replace-tab rounded-md border px-3 py-1.5 text-[13px] font-medium disabled:cursor-not-allowed disabled:!opacity-40"
-          :class="tab === item.value ? 'border-primary bg-primary text-primary-foreground underline underline-offset-4' : ''"
+          :class="tab === item.value ? 'is-chosen' : ''"
           :aria-selected="tab === item.value"
-          :disabled="item.value === 'cover' && !!coverBlocked"
-          :title="item.value === 'cover' ? coverBlocked : undefined"
-          @click="tab = item.value"
+          :disabled="!!blockedReason(item.value)"
+          :title="blockedReason(item.value)"
+          @click="choose(item.value)"
         >
           {{ item.label }}
         </button>
@@ -125,31 +152,24 @@ defineExpose({
 
       <template v-if="open && texture">
         <ReplaceWithBanner
-          v-if="tab === 'library'"
+          v-if="tab !== 'box'"
           :key="texture.id"
           :textures="textures"
           :mod-path="modPath"
           :start-path="startPath"
+          :area="tab"
           @apply="apply"
           @cancel="open = false"
+          @create="emit('create', texture)"
         />
         <CoverSponsorPanel
           v-if="coverVisited"
-          v-show="tab === 'cover'"
+          v-show="tab === 'box'"
           :texture="texture"
           :mod-path="modPath"
           @apply="apply"
           @cancel="open = false"
         />
-        <div v-if="tab === 'create'" class="mx-auto flex max-w-lg flex-1 flex-col items-center justify-center gap-3 text-center">
-          <p class="text-sm font-semibold">Make it in the Banner Library</p>
-          <p class="text-xs text-muted-foreground">
-            Banner Studio opens at this texture's size, {{ texture.width }}×{{ texture.height }}. What you
-            make is kept in your library, so you can use it again. Saving it brings you straight back
-            here with it selected.
-          </p>
-          <Button class="replace-create" size="sm" @click="emit('create', texture)">Open Banner Studio</Button>
-        </div>
       </template>
     </DialogContent>
   </Dialog>
