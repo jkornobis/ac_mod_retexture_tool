@@ -430,6 +430,24 @@ export function useCoverSponsor(texture: Ref<Texture | undefined>, modPath: Ref<
     redraw()
   }
 
+  /** Moves the chosen box, or the picture inside it, a step with the arrow keys. */
+  function nudge(dx: number, dy: number) {
+    const patch = current.value
+    if (!patch) return
+    const index = selected.value
+    const inside = moves.value === 'banner' && canMoveInside.value
+    remember(`${index}:nudge${inside ? '-inside' : ''}`)
+    const room = roomOf(patch)
+    const update: Partial<CoverPatch> = inside
+      ? {
+          alignX: moved(patch.alignX ?? 0.5, room.x, dx),
+          alignY: moved(patch.alignY ?? 0.5, room.y, dy),
+        }
+      : { region: reshaped('move', patch.region, dx, dy) }
+    patches.value = patches.value.map((p, i) => (i === index ? { ...p, ...update } : p))
+    redraw()
+  }
+
   function centre() {
     change({ alignX: 0.5, alignY: 0.5 })
   }
@@ -527,5 +545,6 @@ export function useCoverSponsor(texture: Ref<Texture | undefined>, modPath: Ref<
     moves,
     canMoveInside,
     centre,
+    nudge,
   }
 }

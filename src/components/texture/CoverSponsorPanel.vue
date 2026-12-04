@@ -67,13 +67,29 @@ const {
   moves,
   canMoveInside,
   centre,
+  nudge,
 } = useCoverSponsor(toRef(props, 'texture'), toRef(props, 'modPath'))
 
 /** Ctrl+Z goes back one step, Ctrl+Shift+Z or Ctrl+Y forward. Typing in the filter keeps its own undo. */
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
 function handleKey(event: KeyboardEvent) {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
   const target = event.target as HTMLElement | null
-  if (target?.closest('input[type="search"], input[type="text"], textarea')) return
+  if (target?.closest('input, textarea, select')) return
+  const arrow = ARROWS[event.key]
+  if (arrow && !(event.ctrlKey || event.metaKey || event.altKey)) {
+    // One texture pixel a press, ten with Shift.
+    const step = event.shiftKey ? 10 : 1
+    nudge(arrow[0] * step, arrow[1] * step)
+    event.preventDefault()
+    return
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
   const key = event.key.toLowerCase()
   if (key === 'z' && !event.shiftKey) undo()
   else if ((key === 'z' && event.shiftKey) || key === 'y') redo()
@@ -211,9 +227,10 @@ defineExpose({
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3">
     <p class="text-xs text-muted-foreground">
-      Click a plain part of a sign and the box fits itself, or drag a box when a click gets it wrong.
+      Click a sign and the box fits itself, or drag a box when a click gets it wrong.
       Drag the chosen box to move it, or its white squares to resize it. Each box has its own design:
-      click a box to change it. Only what is inside a box changes.
+      click a box to change it. Only what is inside a box changes. Arrow keys nudge the chosen box,
+      Shift for bigger steps.
     </p>
 
     <BannerWorkspace>

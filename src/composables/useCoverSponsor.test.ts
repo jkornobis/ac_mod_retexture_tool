@@ -222,6 +222,19 @@ describe('useCoverSponsor', () => {
     expect(cover.patches.value[0].alignX).toBeUndefined()
   })
 
+  it('nudges the chosen box with the arrow keys, one undoable run at a time', async () => {
+    const cover = setup()
+    draw(cover, [0, 0], [100, 50])
+    await flush()
+
+    cover.nudge(10, 0)
+    cover.nudge(10, 0)
+
+    expect(cover.patches.value[0].region.x).toBe(20)
+    cover.undo()
+    expect(cover.patches.value[0].region.x).toBe(0)
+  })
+
   it('ignores a sliver', async () => {
     const cover = setup()
 

@@ -41,18 +41,42 @@ function end() {
   grab = undefined
 }
 
-defineExpose({ canPan, start, move, end })
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+// Arrow keys move the banner too: ten texture pixels a press, fifty with Shift.
+function key(event: KeyboardEvent) {
+  const arrow = ARROWS[event.key]
+  if (!arrow || !canPan.value) return
+  event.preventDefault()
+  const step = event.shiftKey ? 50 : 10
+  emit(
+    'change',
+    moved(props.align.x, props.room.x, arrow[0] * step),
+    moved(props.align.y, props.room.y, arrow[1] * step),
+  )
+}
+
+defineExpose({ canPan, start, move, end, key })
 </script>
 
 <template>
   <div
     class="pan-surface absolute inset-0 select-none"
     :class="canPan ? 'cursor-grab' : ''"
+    :tabindex="canPan ? 0 : undefined"
+    :role="canPan ? 'application' : undefined"
+    :aria-label="canPan ? 'Banner position. Drag, or use the arrow keys to move it.' : undefined"
     style="touch-action: none"
     @pointerdown.stop="start"
     @pointermove="move"
     @pointerup="end"
     @pointercancel="end"
+    @keydown="key"
   >
     <slot />
   </div>
