@@ -54,6 +54,7 @@ export type TextureCategory =
   | 'terrain'
   | 'buildings'
   | 'props'
+  | 'sponsors'
   | 'sky'
   | 'other'
   | 'preview'

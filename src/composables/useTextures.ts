@@ -1,5 +1,7 @@
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
+import { measurePicture, type PictureMeasure } from '@/lib/opacity'
+import { sponsorHint, sponsorIds } from '@/lib/sponsorTag'
 import { twinKey } from '@/lib/twins'
 import { loadModState, saveModState, textureStableKey } from '@/lib/replacementStore'
 import {
@@ -17,6 +19,8 @@ const decodeProgress = ref<ProgressInfo>({ current: 0, total: 0, label: '' })
 const isDecoding = ref(false)
 const currentModPath = ref<string | undefined>(undefined)
 const lastImportFolder = ref<string | undefined>(undefined)
+/** What a small copy of each texture showed, read for the sponsor candidates only. */
+const measures = shallowRef<ReadonlyMap<string, PictureMeasure>>(new Map())
 
 async function persist() {
   if (!currentModPath.value) return
@@ -148,7 +152,27 @@ export function useTextures() {
 
   function filteredTextures(category: TextureCategory): Texture[] {
     if (category === 'all') return textures.value
+    if (category === 'sponsors') {
+      const tagged = sponsorIds(textures.value, measures.value)
+      return textures.value.filter((t) => tagged.has(t.id))
+    }
     return textures.value.filter((t) => t.category === category)
+  }
+
+  /** Reads each candidate sponsor texture, so fences, meshes and plain walls drop out. */
+  async function measureSponsorCandidates() {
+    const todo = textures.value.filter(
+      (t) => t.previewUrl && !measures.value.has(t.id) && sponsorHint(t) !== undefined,
+    )
+    const CHUNK = 24
+    for (let i = 0; i < todo.length; i += CHUNK) {
+      const found = await Promise.all(
+        todo.slice(i, i + CHUNK).map(async (t) => [t.id, await measurePicture(t.previewUrl)] as const),
+      )
+      const next = new Map(measures.value)
+      for (const [id, look] of found) if (look) next.set(id, look)
+      measures.value = next
+    }
   }
 
   function applyReplacements(matched: MatchedTexture[]) {
@@ -204,6 +228,7 @@ export function useTextures() {
     selectIds,
     deselectAll,
     filteredTextures,
+    measureSponsorCandidates,
     applyReplacements,
     revertReplacement,
     revertAll,

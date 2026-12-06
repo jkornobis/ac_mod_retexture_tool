@@ -36,6 +36,7 @@ const TRACK_CATEGORIES: TextureCategory[] = [
   'terrain',
   'buildings',
   'props',
+  'sponsors',
   'sky',
   'other',
   'preview',
@@ -63,6 +64,7 @@ const {
   selectIds,
   deselectAll,
   filteredTextures,
+  measureSponsorCandidates,
   applyReplacements,
   cleanup,
 } = useTextures()
@@ -90,6 +92,16 @@ function handleCreate(texture: Texture) {
     height: texture.height,
   })
 }
+
+watch(
+  [activeCategory, textures],
+  () => {
+    if (activeCategory.value === 'sponsors' && import.meta.env.MODE !== 'test') {
+      void measureSponsorCandidates()
+    }
+  },
+  { immediate: true },
+)
 
 const categories = computed<TextureCategory[]>(() =>
   props.mod.modType === 'car' ? CAR_CATEGORIES : TRACK_CATEGORIES,

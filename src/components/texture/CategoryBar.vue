@@ -29,6 +29,7 @@ const CATEGORY_LABELS: Record<TextureCategory, string> = {
   terrain: 'Terrain',
   buildings: 'Buildings',
   props: 'Props',
+  sponsors: 'Sponsors',
   sky: 'Sky',
   other: 'Other',
   preview: 'Preview image',
