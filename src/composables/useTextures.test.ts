@@ -194,6 +194,21 @@ describe('useTextures', () => {
     unmount()
   })
 
+  it('filteredTextures finds the sponsors by name, beside their own category', async () => {
+    mockInvokeHandler('decode_mod_textures', () => {
+      emitDecodeTexture(makeTexture({ id: 'a', name: 'pit_banner_001.dds', category: 'props' }))
+      emitDecodeTexture(makeTexture({ id: 'b', name: 'concrete.dds', category: 'props' }))
+      return undefined
+    })
+
+    const { result, unmount } = await withSetup(() => useTextures())
+    await result.init(baseMod)
+
+    expect(result.filteredTextures('sponsors').map((t) => t.id)).toEqual(['a'])
+    expect(result.filteredTextures('props')).toHaveLength(2)
+    unmount()
+  })
+
   it('cleanup cancels decode and resets state', async () => {
     const unlistenFn = vi.fn()
     vi.mocked(listen).mockImplementation(async (eventName, handler) => {
