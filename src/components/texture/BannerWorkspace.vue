@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The one layout of the Studio, the library tab and the Cover tab: the picture on one side, the
- * options that change it beside or under it, and a list to pick from. The options stay in sight;
+ * options that change it beside or under it (the picture takes at most three fifths of the width), and a list to pick from. The options stay in sight;
  * only the list and the picture scroll.
  */
 defineProps<{
@@ -17,8 +17,8 @@ defineProps<{
       wide
         ? 'md:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]'
         : $slots.side
-          ? 'md:grid-cols-[340px_minmax(0,1fr)_232px]'
-          : 'md:grid-cols-[340px_minmax(0,1fr)]'
+          ? 'md:grid-cols-[minmax(340px,1.5fr)_minmax(0,3fr)_minmax(232px,1fr)]'
+          : 'md:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]'
     "
   >
     <template v-if="wide">
