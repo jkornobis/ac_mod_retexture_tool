@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
-import { measurePicture, type PictureMeasure } from '@/lib/opacity'
+import { measurePicture } from '@/lib/opacity'
 import { sponsorHint, sponsorIds } from '@/lib/sponsorTag'
 import { twinKey } from '@/lib/twins'
 import { loadModState, saveModState, textureStableKey } from '@/lib/replacementStore'
@@ -11,7 +11,14 @@ import {
   onDecodeTexture,
   previewReplacementImage,
 } from '@/lib/tauri'
-import type { MatchedTexture, Mod, ProgressInfo, Texture, TextureCategory } from '@/types/index'
+import type {
+  MatchedTexture,
+  Mod,
+  PictureMeasure,
+  ProgressInfo,
+  Texture,
+  TextureCategory,
+} from '@/types/index'
 
 const textures = ref<Texture[]>([])
 const selected = ref<Set<string>>(new Set())

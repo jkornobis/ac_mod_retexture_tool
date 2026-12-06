@@ -94,6 +94,21 @@ export interface BannerEntry {
   modified?: number
 }
 
+/** What a small copy of a picture says about it. All between 0 and 1. */
+export interface PictureMeasure {
+  /** The share that is drawn, not see-through. */
+  solid: number
+  /** How colourful the drawn part is, on average. */
+  chroma: number
+  /** The gap between its dark and light ends, ignoring the extremes. */
+  contrast: number
+  /** The share that has the violet-blue of a normal map (a surface relief, not a picture). */
+  normal: number
+}
+
+/** How sure a name or shape is: a sponsor word says so; a brand or a long strip only suggests it. */
+export type SponsorHint = 'strong' | 'weak'
+
 export type FitMode = 'stretch' | 'contain' | 'cover'
 
 export type StockSource =

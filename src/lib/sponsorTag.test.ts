@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Texture } from '@/types/index'
-import { isCompanionMap, sponsorIds } from './sponsorTag'
+import { isCompanionMap } from './companionMap'
+import { sponsorIds } from './sponsorTag'
 
 function tex(name: string, extra: Partial<Texture> = {}): Texture {
   return {
