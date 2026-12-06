@@ -13,7 +13,13 @@ defineProps<{
 <template>
   <div
     class="grid min-h-0 flex-1 gap-4 overflow-y-auto md:overflow-hidden"
-    :class="wide ? 'md:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]' : 'md:grid-cols-[340px_minmax(0,1fr)]'"
+    :class="
+      wide
+        ? 'md:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]'
+        : $slots.side
+          ? 'md:grid-cols-[340px_minmax(0,1fr)_232px]'
+          : 'md:grid-cols-[340px_minmax(0,1fr)]'
+    "
   >
     <template v-if="wide">
       <div class="workspace-list flex min-h-0 min-w-0 flex-col gap-2">
@@ -41,8 +47,15 @@ defineProps<{
           <slot name="list" />
         </div>
       </div>
-      <div class="workspace-preview min-w-0 md:min-h-0 md:overflow-y-auto" aria-label="Preview">
+      <div
+        class="workspace-preview min-w-0 md:min-h-0 md:overflow-y-auto"
+        :class="$slots.side ? 'md:flex md:flex-col md:justify-center' : ''"
+        aria-label="Preview"
+      >
         <slot name="preview" />
+      </div>
+      <div v-if="$slots.side" class="workspace-side flex min-h-0 min-w-0 flex-col md:overflow-hidden">
+        <slot name="side" />
       </div>
     </template>
   </div>

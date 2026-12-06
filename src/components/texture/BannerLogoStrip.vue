@@ -9,6 +9,8 @@ defineProps<{
   selectedId?: string
   texture: Texture
   fit: FitMode
+  /** A column that fills the height, instead of a row that scrolls sideways. */
+  vertical?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -21,9 +23,9 @@ defineExpose({ backdropFor, fitLabel, emit })
 </script>
 
 <template>
-  <div v-if="banners.length > 1" class="space-y-1" role="group" aria-label="Logos">
+  <div v-if="banners.length > 1" class="space-y-1" :class="vertical ? 'flex min-h-0 flex-1 flex-col' : ''" role="group" aria-label="Logos">
     <p class="text-[10px] text-muted-foreground">Logo: swap it and watch the banner change</p>
-    <div class="flex gap-2 overflow-x-auto pb-1">
+    <div :class="vertical ? 'grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto pr-1' : 'flex gap-2 overflow-x-auto pb-1'">
       <button
         v-for="banner in banners"
         :key="banner.id"
@@ -31,8 +33,8 @@ defineExpose({ backdropFor, fitLabel, emit })
         :title="`${banner.name}, ${fitLabel(fit, banner, texture).text}`"
         :aria-pressed="selectedId === banner.id"
         :aria-label="banner.name"
-        class="shrink-0 w-16 rounded-md border hover:border-primary"
-        :class="selectedId === banner.id ? 'ring-2 ring-primary' : ''"
+        class="rounded-md border hover:border-primary"
+        :class="[vertical ? 'w-full' : 'w-16 shrink-0', selectedId === banner.id ? 'ring-2 ring-primary' : '']"
         @click="emit('select', banner)"
       >
         <span class="block h-12 bg-checkerboard rounded-t-md overflow-hidden" :class="backdropFor(thumbnails[banner.id])">

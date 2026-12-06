@@ -269,28 +269,32 @@ defineExpose({
               {{ mode.label }}
             </button>
           </div>
-          <div v-if="isWhole" class="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="How the banner fills the box">
-            <span class="mr-1 text-muted-foreground">Fit</span>
+          <div v-if="isWhole" class="opt-row" role="group" aria-label="How the banner fills the box">
+            <span class="opt-label">Fit</span>
+            <span class="opt-seg">
             <button
               v-for="option in FITS"
               :key="option.value"
               type="button"
               :title="option.hint"
-              class="cover-fit rounded-md border px-2 py-0.5"
+              class="cover-fit"
               :class="currentFit === option.value ? 'is-chosen' : ''"
               :aria-pressed="currentFit === option.value"
               @click="change({ fit: option.value })"
             >
               <BannerFitIcon :mode="option.value" class="mr-1 align-[-2px]" />{{ option.label }}
             </button>
+            </span>
           </div>
-          <div class="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="What dragging the box moves">
-            <span class="mr-1 text-muted-foreground">Dragging moves</span>
+          <div class="opt-row" role="group" aria-label="What dragging the box moves">
+            <span class="opt-label">Drag moves</span>
+            <span class="flex flex-wrap items-center gap-2">
+            <span class="opt-seg">
             <button
               v-for="option in DRAGS"
               :key="option.value"
               type="button"
-              class="cover-drag rounded-md border px-2 py-0.5 disabled:opacity-40"
+              class="cover-drag disabled:opacity-40"
               :class="moves === option.value ? 'is-chosen' : ''"
               :aria-pressed="moves === option.value"
               :disabled="option.value === 'banner' && !canMoveInside"
@@ -299,7 +303,9 @@ defineExpose({
             >
               {{ option.label }}
             </button>
-            <button type="button" class="cover-centre rounded border px-2 py-0.5" :disabled="!canMoveInside" @click="centre">Centre</button>
+            </span>
+            <button type="button" class="cover-centre rounded-md border px-2 py-0.5" :disabled="!canMoveInside" @click="centre">Centre</button>
+            </span>
           </div>
           <p v-if="onCutout" class="cover-cutout rounded-md border p-2 text-xs" role="note">
             This spot is see-through. Only the old logo is removed and your picture takes its place,

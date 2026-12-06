@@ -298,8 +298,8 @@ defineExpose({
 
     <BannerWorkspace>
       <template #options>
-        <div class="space-y-1" role="group" aria-label="Size of the banner">
-          <p class="text-xs text-muted-foreground">Size to design it at</p>
+        <div class="opt-row items-start" role="group" aria-label="Size of the banner">
+          <span class="opt-label pt-0.5">Design at</span>
           <div class="flex flex-wrap gap-1">
             <button
               v-for="size in STUDIO_SIZES"
@@ -419,9 +419,11 @@ defineExpose({
           Drag the picture to move the logo.
         </p>
         <p v-else class="text-xs text-muted-foreground">Add a logo folder to see your banner here.</p>
+      </template>
+      <template #side>
         <BannerLogoStrip
           v-if="texture && selected"
-          class="mt-2"
+          vertical
           :banners="ranked"
           :thumbnails="thumbnails"
           :selected-id="selected.id"

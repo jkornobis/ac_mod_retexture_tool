@@ -17,6 +17,7 @@ import { useTextures } from '@/composables/useTextures'
 import { DEFAULT_BANNER_SETTINGS } from '@/lib/bannerLibraryStore'
 import { freeSpace } from '@/lib/bannerPan'
 import { type CutAxis, sameRegion } from '@/lib/bannerParts'
+import { SHARP_PREVIEW } from '@/lib/previewSize'
 import { previewReplacementImage } from '@/lib/tauri'
 import type {
   BannerEntry,
@@ -217,7 +218,7 @@ watch(
   async (path) => {
     stagedUrl.value = undefined
     if (!path) return
-    const url = await previewReplacementImage(path)
+    const url = await previewReplacementImage(path, SHARP_PREVIEW)
     if (staged.value?.path === path) stagedUrl.value = url
   },
 )
@@ -554,38 +555,42 @@ defineExpose({
       </template>
 
       <template #options>
-        <div class="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="How the banner fits">
-          <span class="text-muted-foreground">Fit</span>
+        <div class="opt-row" role="group" aria-label="How the banner fits">
+          <span class="opt-label">Fit</span>
+          <span class="opt-seg">
           <button
             v-for="option in FITS"
             :key="option.value"
             type="button"
-            class="replace-fit rounded-md border px-2 py-0.5"
+            class="replace-fit"
             :class="fit === option.value ? 'is-chosen' : ''"
             :aria-pressed="fit === option.value"
             @click="fit = option.value"
           >
             {{ option.label }}
           </button>
-          <label class="ml-2 flex items-center gap-1.5">
-            Background
-            <input
-              type="color"
-              class="replace-colour"
-              :value="colour"
-              @change="chosenColour = ($event.target as HTMLInputElement).value"
-            />
-          </label>
+          </span>
         </div>
-        <div v-if="fit !== 'stretch'" class="replace-place flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Place the banner">
-          <span class="text-muted-foreground">{{ hasParts ? 'Drag the picture to move the banner inside this part.' : 'Drag the picture to move the banner.' }}</span>
-          <label class="flex items-center gap-1.5">
-            Size
-            <input v-model.number="sizePercent" type="range" min="50" max="300" step="5" class="replace-size" aria-label="Size of the banner" />
-            <span class="w-9 tabular-nums">{{ sizePercent }}%</span>
-          </label>
-          <button type="button" class="replace-centre rounded border px-2 py-0.5" :disabled="alignX === 0.5 && alignY === 0.5 && sizePercent === 100" @click="centreBanner(); sizePercent = 100">Centre</button>
+        <div class="opt-row">
+          <span class="opt-label">Background</span>
+          <input
+            type="color"
+            class="replace-colour"
+            :value="colour"
+            @change="chosenColour = ($event.target as HTMLInputElement).value"
+          />
         </div>
+        <template v-if="fit !== 'stretch'">
+          <div class="replace-place opt-row" role="group" aria-label="Place the banner">
+            <span class="opt-label">Size</span>
+            <span class="flex items-center gap-2">
+              <input v-model.number="sizePercent" type="range" min="50" max="300" step="5" class="replace-size min-w-0 flex-1" aria-label="Size of the banner" />
+              <span class="w-9 text-right tabular-nums">{{ sizePercent }}%</span>
+              <button type="button" class="replace-centre rounded-md border px-2 py-0.5" :disabled="alignX === 0.5 && alignY === 0.5 && sizePercent === 100" @click="centreBanner(); sizePercent = 100">Centre</button>
+            </span>
+          </div>
+          <p class="text-[11px] text-muted-foreground">{{ hasParts ? 'Drag the picture to move the banner inside this part.' : 'Drag the picture to move the banner.' }}</p>
+        </template>
         <BannerLogoColourControls v-model="logoColor" class="text-xs" />
         <label class="flex items-center gap-1.5 text-xs">
           <input v-model="keepSeeThrough" type="checkbox" />

@@ -262,3 +262,10 @@
 .part-left {
   border-color: rgb(255 255 255 / 0.55);
 }
+
+/* Option rows: a fixed label column, then the control, so settings line up like a form. */
+.opt-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem; font-size: 0.75rem; }
+.opt-label { color: var(--muted-foreground); }
+.opt-seg { display: inline-flex; width: fit-content; overflow: hidden; border: 1px solid var(--border); border-radius: 0.5rem; }
+.opt-seg > button { padding: 0.25rem 0.625rem; border-right: 1px solid var(--border); }
+.opt-seg > button:last-child { border-right: 0; }
