@@ -181,6 +181,13 @@ function handleSelectAll() {
   emit('selection-change', selected.value)
 }
 
+const replacedTextures = computed(() => withoutTwins(textures.value.filter((t) => t.replacement)))
+
+function handleSelectReplaced() {
+  selectIds(replacedTextures.value.map((t) => t.id))
+  emit('selection-change', selected.value)
+}
+
 function handleDeselectAll() {
   deselectAll()
   emit('selection-change', selected.value)
@@ -236,11 +243,6 @@ function handleReplace(id: string, startPath?: string) {
   replaceOpen.value = true
 }
 
-function handleReplaceSelected() {
-  const first = textures.value.find((t) => selected.value.has(t.id))
-  if (first) handleReplace(first.id)
-}
-
 // Back from the Studio: the same texture opens again, on the banner just made.
 watch(comingBack, (done) => {
   if (!done) return
@@ -289,7 +291,6 @@ defineExpose({
   replaceStartPath,
   handleCreate,
   handleReplace,
-  handleReplaceSelected,
   handleOpenDetail,
   extractDialogOpen,
   importDialogOpen,
@@ -310,6 +311,8 @@ defineExpose({
   toggleGroupCollapsed,
   handleToggleSelect,
   handleSelectAll,
+  handleSelectReplaced,
+  replacedTextures,
   handleDeselectAll,
   handleImport,
   handleApplyImport,
@@ -339,10 +342,11 @@ defineExpose({
       :categories="categories"
       :selected-count="selectedCount"
       :is-decoding="isDecoding"
+      :replaced-count="replacedTextures.length"
       @select-all="handleSelectAll"
+      @select-replaced="handleSelectReplaced"
       @deselect-all="handleDeselectAll"
       @extract="extractDialogOpen = true"
-      @open-banners="handleReplaceSelected"
     />
 
     <!-- Texture grid -->

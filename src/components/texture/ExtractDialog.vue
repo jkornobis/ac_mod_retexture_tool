@@ -15,6 +15,7 @@ import { Progress } from '@/components/ui/progress'
 import Spinner from '@/components/ui/spinner/Spinner.vue'
 import { useCancelConfirm } from '@/composables/useCancelConfirm'
 import {
+  backupReplacements,
   enhanceExtractedTextures,
   extractTextures,
   onEnhanceProgress,
@@ -47,6 +48,9 @@ const progress = ref<ProgressInfo>({ current: 0, total: 0, label: '' })
 const enhanceProgress = ref<ProgressInfo>({ current: 0, total: 0, label: '' })
 const errors = ref<string[]>([])
 const done = ref(false)
+/** Also copy the pictures put on the selected textures, as a backup of the work. */
+const backupPictures = ref(true)
+const replacedTargets = computed(() => props.textures.filter((t) => t.replacement))
 
 const enhanceEnabled = ref(false)
 const enhanceScale = ref<EnhanceScale>(4)
@@ -132,6 +136,18 @@ async function handleExtract() {
       outputDir.value,
     )
     errors.value = errs
+    if (backupPictures.value && replacedTargets.value.length > 0) {
+      const list = replacedTargets.value
+      const problems = await backupReplacements(
+        props.modPath,
+        list.map((t) => t.name),
+        list.map(textureKn5),
+        list.map((t) => t.skinFolder ?? ''),
+        list.map((t) => t.replacement?.sourcePath ?? ''),
+        outputDir.value,
+      )
+      errors.value = [...errs, ...problems]
+    }
   } finally {
     isExtracting.value = false
     unlisten()
@@ -214,6 +230,8 @@ defineExpose({
   SparklesIcon,
   Spinner,
   ExtractEnhanceConfig,
+  backupPictures,
+  replacedTargets,
   Button,
   Dialog,
   DialogContent,
@@ -283,6 +301,14 @@ defineExpose({
               Browse
             </button>
           </div>
+        </div>
+
+        <div v-if="outputDir && !isRunning && !done && replacedTargets.length > 0" class="flex items-center gap-2">
+          <input id="backup-toggle" v-model="backupPictures" type="checkbox" class="accent-primary" />
+          <label for="backup-toggle" class="text-xs cursor-pointer select-none">
+            Also back up my {{ replacedTargets.length }} replacement picture{{ replacedTargets.length !== 1 ? 's' : '' }}
+            (in a Replacements folder)
+          </label>
         </div>
 
         <!-- Enhance toggle -->

@@ -124,6 +124,25 @@ export async function extractTextures(
   })
 }
 
+/** Copies the pictures put on these textures into the output folder, with a manifest. */
+export async function backupReplacements(
+  modPath: string,
+  textureNames: string[],
+  textureKn5s: string[],
+  textureSkinFolders: string[],
+  sourcePaths: string[],
+  outputDir: string,
+): Promise<string[]> {
+  return invoke('backup_replacements', {
+    modPath,
+    textureNames,
+    textureKn5s,
+    textureSkinFolders,
+    sourcePaths,
+    outputDir,
+  })
+}
+
 export async function onExtractProgress(cb: (info: ProgressInfo) => void): Promise<() => void> {
   return listen('extract-progress', (e) => cb(e.payload as ProgressInfo))
 }

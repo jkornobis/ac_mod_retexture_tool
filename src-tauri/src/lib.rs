@@ -36,6 +36,7 @@ pub fn run() {
             commands::decode::decode_mod_textures,
             commands::decode::cancel_decode,
             commands::extract::extract_textures,
+            commands::extract::backup_replacements,
             commands::track_hero::list_track_hero_images,
             commands::track_hero::get_track_hero_image,
             commands::track_hero::extract_track_hero_image,

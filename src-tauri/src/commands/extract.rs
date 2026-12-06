@@ -149,6 +149,60 @@ pub async fn extract_textures(
     Ok(errors)
 }
 
+/// Copies the pictures put on textures into `<output>/Replacements/<mod>/...`, laid out like the
+/// extracted originals, with a `manifest.json` that says what each one replaces. Returns the
+/// problems found, one per picture that could not be copied.
+#[tauri::command]
+pub async fn backup_replacements(
+    mod_path: String,
+    texture_names: Vec<String>,
+    texture_kn5s: Vec<String>,
+    texture_skin_folders: Vec<String>,
+    source_paths: Vec<String>,
+    output_dir: String,
+) -> Result<Vec<String>, String> {
+    let mod_name = std::path::Path::new(&mod_path)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    let root = std::path::PathBuf::from(&output_dir).join("Replacements");
+    let mut errors = Vec::new();
+    let mut entries = Vec::new();
+    for (i, name) in texture_names.iter().enumerate() {
+        let (Some(kn5), Some(skin), Some(source)) = (
+            texture_kn5s.get(i),
+            texture_skin_folders.get(i),
+            source_paths.get(i),
+        ) else {
+            errors.push(format!("{name}: details missing"));
+            continue;
+        };
+        let mut target = build_output_path(&root, &mod_name, name, kn5, skin);
+        if let Some(ext) = std::path::Path::new(source).extension() {
+            target.set_extension(ext);
+        }
+        let copied = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::copy(source, &target).map(|_| ()));
+        match copied {
+            Ok(()) => entries.push(serde_json::json!({
+                "texture": name,
+                "archive": std::path::Path::new(kn5).file_name().map(|n| n.to_string_lossy()),
+                "skin": skin,
+                "backup": target.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).ok(),
+            })),
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+    let manifest = serde_json::json!({ "mod": mod_name, "count": entries.len(), "replacements": entries });
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(root.join(&mod_name)).map_err(|e| e.to_string())?;
+    std::fs::write(root.join(&mod_name).join("manifest.json"), text).map_err(|e| e.to_string())?;
+    Ok(errors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,5 +344,32 @@ mod tests {
         let kn5 = Kn5File::open(&kn5_path).unwrap();
         let result = kn5.get_texture_data("nonexistent.dds");
         assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn backup_copies_the_pictures_and_writes_a_manifest() {
+        let src = tempfile::tempdir().unwrap();
+        let picture = src.path().join("render.png");
+        std::fs::write(&picture, b"art").unwrap();
+        let out = tempfile::tempdir().unwrap();
+
+        let errors = backup_replacements(
+            "/mods/le_mans".to_string(),
+            vec!["sign.dds".to_string()],
+            vec!["/mods/le_mans/obj.kn5".to_string()],
+            vec![String::new()],
+            vec![picture.to_string_lossy().to_string()],
+            out.path().to_string_lossy().to_string(),
+        )
+        .await
+        .unwrap();
+
+        assert!(errors.is_empty());
+        assert_eq!(
+            std::fs::read(out.path().join("Replacements/le_mans/obj.kn5/sign.png")).unwrap(),
+            b"art"
+        );
+        let manifest = std::fs::read_to_string(out.path().join("Replacements/le_mans/manifest.json")).unwrap();
+        assert!(manifest.contains("sign.dds") && manifest.contains("\"count\": 1"));
     }
 }
