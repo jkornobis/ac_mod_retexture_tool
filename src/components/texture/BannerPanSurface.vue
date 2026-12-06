@@ -66,12 +66,11 @@ defineExpose({ canPan, start, move, end, key })
 
 <template>
   <div
-    class="pan-surface absolute inset-0 select-none"
+    class="pan-surface absolute inset-0 touch-none select-none"
     :class="canPan ? 'cursor-grab' : ''"
     :tabindex="canPan ? 0 : undefined"
     :role="canPan ? 'application' : undefined"
     :aria-label="canPan ? 'Banner position. Drag, or use the arrow keys to move it.' : undefined"
-    style="touch-action: none"
     @pointerdown.stop="start"
     @pointermove="move"
     @pointerup="end"

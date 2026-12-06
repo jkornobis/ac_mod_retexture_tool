@@ -158,9 +158,9 @@ defineExpose({ hint, isSelected, isKept, isLeft, toDress, onPlain, position, isL
     <div
       v-if="only !== 'bar' && only !== 'cuts'"
       ref="stage"
-      class="relative w-full overflow-hidden rounded-md border bg-checkerboard"
+      class="relative max-h-[260px] w-full overflow-hidden rounded-md border bg-checkerboard"
       :class="mode === 'choose' ? 'cursor-pointer' : 'cursor-crosshair'"
-      :style="{ aspectRatio: `${texture.width} / ${texture.height}`, maxHeight: '260px' }"
+      :style="{ aspectRatio: `${texture.width} / ${texture.height}` }"
     >
       <img
         v-if="texture.previewUrl"

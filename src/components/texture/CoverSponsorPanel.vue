@@ -408,8 +408,7 @@ defineExpose({
         >
           <template #frame>
             <div
-              class="cover-stage absolute inset-0 cursor-crosshair select-none"
-              style="touch-action: none"
+              class="cover-stage absolute inset-0 cursor-crosshair touch-none select-none"
               aria-label="Picture of the texture, click or drag to cover a sponsor"
               @pointerdown="startDrag"
               @pointermove="moveDrag"

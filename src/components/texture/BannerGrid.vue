@@ -48,8 +48,11 @@ defineExpose({ BannerCard, backdropFor, LEVEL_CLASS, fitLabel, grid, emit, handl
     role="group"
     aria-label="Banners"
     class="grid gap-2 overflow-y-auto"
-    :class="large ? 'min-h-0 flex-1 content-start pr-1' : 'grid-cols-4 max-h-48'"
-    :style="large ? 'grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))' : undefined"
+    :class="
+      large
+        ? 'min-h-0 flex-1 content-start pr-1 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]'
+        : 'grid-cols-4 max-h-48'
+    "
     @keydown="handleKeydown"
   >
     <button
