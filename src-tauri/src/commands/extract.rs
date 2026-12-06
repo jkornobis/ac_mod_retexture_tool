@@ -196,7 +196,8 @@ pub async fn backup_replacements(
             Err(e) => errors.push(format!("{name}: {e}")),
         }
     }
-    let manifest = serde_json::json!({ "mod": mod_name, "count": entries.len(), "replacements": entries });
+    let manifest =
+        serde_json::json!({ "mod": mod_name, "count": entries.len(), "replacements": entries });
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(root.join(&mod_name)).map_err(|e| e.to_string())?;
     std::fs::write(root.join(&mod_name).join("manifest.json"), text).map_err(|e| e.to_string())?;
@@ -369,7 +370,8 @@ mod tests {
             std::fs::read(out.path().join("Replacements/le_mans/obj.kn5/sign.png")).unwrap(),
             b"art"
         );
-        let manifest = std::fs::read_to_string(out.path().join("Replacements/le_mans/manifest.json")).unwrap();
+        let manifest =
+            std::fs::read_to_string(out.path().join("Replacements/le_mans/manifest.json")).unwrap();
         assert!(manifest.contains("sign.dds") && manifest.contains("\"count\": 1"));
     }
 }

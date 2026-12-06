@@ -72,11 +72,14 @@ mod tests {
 
     #[test]
     fn parses_a_comma_left_before_a_closing_bracket() {
-        let v = parse_ui_json("{\"tags\": [\"a\",
+        let v = parse_ui_json(
+            "{\"tags\": [\"a\",
 	\"b\",
   ],
  \"note\": \"x, ]\",
-}").unwrap();
+}",
+        )
+        .unwrap();
         assert_eq!(v["tags"], serde_json::json!(["a", "b"]));
         assert_eq!(v["note"], "x, ]");
     }

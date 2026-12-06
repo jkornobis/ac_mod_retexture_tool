@@ -10,7 +10,9 @@ use tauri::State;
 use crate::commands::banner_cache::{previews_dir, prune_dir, PREVIEWS_KEPT};
 use crate::commands::banner_library::BannerError;
 use crate::commands::banner_parts::{detect_boards, Region};
-use crate::commands::banner_render::{load_stock, place, safe_name, FitMode, Placement, StockSource};
+use crate::commands::banner_render::{
+    load_stock, place, safe_name, FitMode, Placement, StockSource,
+};
 use crate::commands::banner_sign::{see_through, sign_at, SeeThrough};
 use crate::commands::banner_tint::{tint, LogoColor};
 use crate::commands::banner_wear::{at_size, is_cutout, lay_dirt};
