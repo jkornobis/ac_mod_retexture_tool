@@ -1,5 +1,6 @@
 import { computed, type Ref, ref, watch } from 'vue'
 import { freeSpace, moved } from '@/lib/bannerPan'
+import { SHARP_PREVIEW } from '@/lib/previewSize'
 import { coverSponsor, findSign, keepBannerRender, previewReplacementImage } from '@/lib/tauri'
 import type { CoveredTexture, CoverPatch, MatchedTexture, Texture, TextureRegion } from '@/types/index'
 import { stockSourceFor, useBannerLibrary } from './useBannerLibrary'
@@ -169,7 +170,7 @@ export function useCoverSponsor(texture: Ref<Texture | undefined>, modPath: Ref<
         basePath: fromOriginal.value ? undefined : tex.replacement?.sourcePath,
         textureName: tex.name,
       })
-      const url = await previewReplacementImage(drawn.path)
+      const url = await previewReplacementImage(drawn.path, SHARP_PREVIEW)
       if (mine !== version) return
       result.value = drawn
       previewUrl.value = url

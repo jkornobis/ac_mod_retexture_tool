@@ -6,6 +6,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 const THUMBNAIL_MAX: u32 = 256;
+const PREVIEW_LARGEST: u32 = 4096;
 const PREVIEW_FILENAME: &str = "preview.png";
 
 fn validate_relative_filename(filename: &str) -> Result<(), String> {
@@ -144,9 +145,18 @@ pub fn extract_track_hero_image(
 }
 
 #[tauri::command]
-pub fn preview_replacement_image(image_path: String) -> Result<String, String> {
+pub fn preview_replacement_image(
+    image_path: String,
+    max_side: Option<u32>,
+) -> Result<String, String> {
     let img = image::open(&image_path).map_err(|e| e.to_string())?;
-    let resized = img.resize(THUMBNAIL_MAX, THUMBNAIL_MAX, FilterType::Lanczos3);
+    // A small thumbnail by default; a big picture on screen asks for more, so it stays sharp.
+    let side = max_side.map_or(THUMBNAIL_MAX, |m| m.clamp(THUMBNAIL_MAX, PREVIEW_LARGEST));
+    let resized = if img.width() <= side && img.height() <= side {
+        img
+    } else {
+        img.resize(side, side, FilterType::Lanczos3)
+    };
     let mut png_bytes: Vec<u8> = Vec::new();
     resized
         .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
@@ -352,7 +362,7 @@ mod tests {
         let file_path = tmp_dir.path().join("test.png");
         write_red_png(&file_path);
 
-        let result = preview_replacement_image(file_path.to_string_lossy().to_string());
+        let result = preview_replacement_image(file_path.to_string_lossy().to_string(), None);
         assert!(result.is_ok());
         let url = result.unwrap();
         assert!(url.starts_with("data:image/png;base64,"));
@@ -440,7 +450,29 @@ mod tests {
         let mut f = std::fs::File::create(&file_path).unwrap();
         f.write_all(b"not image data").unwrap();
 
-        let result = preview_replacement_image(file_path.to_string_lossy().to_string());
+        let result = preview_replacement_image(file_path.to_string_lossy().to_string(), None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn preview_keeps_a_wide_picture_sharp_when_asked() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file_path = tmp_dir.path().join("wide.png");
+        image::RgbaImage::from_pixel(2048, 256, image::Rgba([200, 10, 10, 255]))
+            .save(&file_path)
+            .unwrap();
+        let path = file_path.to_string_lossy().to_string();
+
+        let decode = |url: String| {
+            let data = general_purpose::STANDARD
+                .decode(url.trim_start_matches("data:image/png;base64,"))
+                .unwrap();
+            image::load_from_memory(&data).unwrap()
+        };
+        let small = decode(preview_replacement_image(path.clone(), None).unwrap());
+        let sharp = decode(preview_replacement_image(path, Some(2048)).unwrap());
+
+        assert_eq!(small.width(), 256);
+        assert_eq!(sharp.width(), 2048);
     }
 }

@@ -1,4 +1,5 @@
 import { type Ref, ref, watch } from 'vue'
+import { SHARP_PREVIEW } from '@/lib/previewSize'
 import { previewReplacementImage } from '@/lib/tauri'
 import type { BannerEntry, BannerSettings, RenderedBanner, Texture } from '@/types/index'
 import { useBannerLibrary } from './useBannerLibrary'
@@ -51,7 +52,7 @@ export function useBannerPreview(
     try {
       const result = await render(tex, banner, modPath.value, look?.value)
       if (request !== latestRequest) return
-      const url = await previewReplacementImage(result.path)
+      const url = await previewReplacementImage(result.path, SHARP_PREVIEW)
       if (request !== latestRequest) return
       rendered.value = result
       previewUrl.value = url

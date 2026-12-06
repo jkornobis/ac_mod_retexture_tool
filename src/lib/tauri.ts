@@ -212,8 +212,8 @@ export async function clearBannerPreviews(): Promise<void> {
   return invoke('clear_banner_previews')
 }
 
-export async function previewReplacementImage(imagePath: string): Promise<string> {
-  return invoke('preview_replacement_image', { imagePath })
+export async function previewReplacementImage(imagePath: string, maxSide?: number): Promise<string> {
+  return invoke('preview_replacement_image', maxSide ? { imagePath, maxSide } : { imagePath })
 }
 
 export async function loadReplacementFull(imagePath: string): Promise<string> {

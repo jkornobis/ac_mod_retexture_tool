@@ -225,6 +225,17 @@ describe('previewReplacementImage', () => {
     })
     expect(result).toBe('data:image/png;base64,PREVIEW')
   })
+
+  it('asks for a bigger picture when one is given', async () => {
+    mockInvokeHandler('preview_replacement_image', () => 'data:image/png;base64,BIG')
+    const { previewReplacementImage } = await import('./tauri')
+    await previewReplacementImage('/import/body.png', 2048)
+    const { invoke } = await import('../__mocks__/tauri-api')
+    expect(invoke).toHaveBeenCalledWith('preview_replacement_image', {
+      imagePath: '/import/body.png',
+      maxSide: 2048,
+    })
+  })
 })
 
 describe('getTrackHeroImage', () => {
