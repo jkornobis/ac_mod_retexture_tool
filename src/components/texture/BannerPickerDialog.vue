@@ -5,6 +5,7 @@ import BannerActions from '@/components/texture/BannerActions.vue'
 import BannerBackgroundControls from '@/components/texture/BannerBackgroundControls.vue'
 import BannerClothControls from '@/components/texture/BannerClothControls.vue'
 import BannerFolderBar from '@/components/texture/BannerFolderBar.vue'
+import BannerGuide from '@/components/texture/BannerGuide.vue'
 import BannerGrid from '@/components/texture/BannerGrid.vue'
 import BannerLayerPlacement from '@/components/texture/BannerLayerPlacement.vue'
 import BannerLogoColourControls from '@/components/texture/BannerLogoColourControls.vue'
@@ -222,6 +223,7 @@ const title = 'Banner Studio'
 const description = 'Design a banner and save it to your library. It will be there for any texture.'
 
 defineExpose({
+  BannerGuide,
   BannerLayerPlacement,
   BannerLogoColourControls,
   BannerLogoDirection,
@@ -289,9 +291,12 @@ defineExpose({
     class="banner-dialog flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4"
     @keydown="handleKeydown"
   >
-    <div class="space-y-1">
-      <h2 class="text-lg font-semibold leading-none">{{ title }}</h2>
-      <p class="text-xs text-muted-foreground">{{ description }}</p>
+    <div class="flex items-start gap-2">
+      <div class="flex-1 space-y-1">
+        <h2 class="text-lg font-semibold leading-none">{{ title }}</h2>
+        <p class="text-xs text-muted-foreground">{{ description }}</p>
+      </div>
+      <BannerGuide section="studio" />
     </div>
 
     <BannerTutorial v-if="showHint" @close="closeHint" />

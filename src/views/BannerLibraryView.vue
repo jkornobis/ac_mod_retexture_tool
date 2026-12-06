@@ -3,6 +3,7 @@ import { open as openFolderDialog } from '@tauri-apps/plugin-dialog'
 import { ArrowLeftIcon, PlusIcon } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import BannerCard from '@/components/texture/BannerCard.vue'
+import BannerGuide from '@/components/texture/BannerGuide.vue'
 import BannerFolderBar from '@/components/texture/BannerFolderBar.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -119,6 +120,7 @@ async function handleChooseFolder() {
 
 defineExpose({
   BannerCard,
+  BannerGuide,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -179,6 +181,7 @@ defineExpose({
         {{ shown.length === banners.length ? `${banners.length} banners` : `${shown.length} of ${banners.length} banners` }}
       </p>
       <span class="flex-1" />
+      <BannerGuide section="library" />
       <select
         v-if="banners.length"
         v-model="sort"

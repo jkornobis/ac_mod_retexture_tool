@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import BannerGuide from '@/components/texture/BannerGuide.vue'
 import CoverSponsorPanel from '@/components/texture/CoverSponsorPanel.vue'
 import ReplaceWithBanner from '@/components/texture/ReplaceWithBanner.vue'
 import {
@@ -102,6 +103,7 @@ function apply(matched: MatchedTexture[]) {
 }
 
 defineExpose({
+  BannerGuide,
   CoverSponsorPanel,
   ReplaceWithBanner,
   Dialog,
@@ -129,8 +131,13 @@ defineExpose({
   <Dialog v-model:open="open">
     <DialogContent class="banner-dialog sm:max-w-[96vw] h-[92vh] flex flex-col gap-3 overflow-hidden">
       <DialogHeader>
-        <DialogTitle>{{ title }}</DialogTitle>
-        <DialogDescription class="text-xs">{{ description }}</DialogDescription>
+        <div class="flex items-start gap-2 pr-8">
+          <div class="flex-1 space-y-1">
+            <DialogTitle>{{ title }}</DialogTitle>
+            <DialogDescription class="text-xs">{{ description }}</DialogDescription>
+          </div>
+          <BannerGuide section="replace" />
+        </div>
       </DialogHeader>
 
       <div class="flex gap-1 border-b pb-2" role="tablist" aria-label="Where the picture goes">
